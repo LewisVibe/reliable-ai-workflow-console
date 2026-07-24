@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from datetime import UTC, datetime
 from urllib.error import URLError
 
@@ -22,6 +23,8 @@ from workflow_console.models import (
     WorkItem,
 )
 from workflow_console.wiring import build_action_adapter, build_classifier
+
+TEST_SIGNING_KEY = secrets.token_hex(32)
 
 
 class FakeResponse:
@@ -76,7 +79,7 @@ def test_signed_action_webhook_sends_contract_and_idempotency_key(
     monkeypatch.setattr("workflow_console.integrations.urlopen", fake_urlopen)
     adapter = SignedWebhookActionAdapter(
         url="https://automation.example.com/relayops",
-        secret="a-secret-long-enough",
+        secret=TEST_SIGNING_KEY,
     )
     result = adapter.execute(work_item(), idempotency_key="approval-key")
 
@@ -94,7 +97,7 @@ def test_signed_webhook_rejects_insecure_remote_url() -> None:
     with pytest.raises(ValueError, match="HTTPS"):
         SignedWebhookActionAdapter(
             url="http://automation.example.com/relayops",
-            secret="a-secret-long-enough",
+            secret=TEST_SIGNING_KEY,
         )
 
 
@@ -107,7 +110,7 @@ def test_signed_webhook_reports_network_failure(
     monkeypatch.setattr("workflow_console.integrations.urlopen", unavailable)
     adapter = SignedWebhookActionAdapter(
         url="https://automation.example.com/relayops",
-        secret="a-secret-long-enough",
+        secret=TEST_SIGNING_KEY,
     )
     with pytest.raises(IntegrationError, match="could not be reached"):
         adapter.execute(work_item(), idempotency_key="approval-key")
@@ -134,7 +137,7 @@ def test_model_webhook_returns_validated_classification(
     classifier = ModelBackedClassifier(
         SignedWebhookJsonModelClient(
             url="https://automation.example.com/classify",
-            secret="a-secret-long-enough",
+            secret=TEST_SIGNING_KEY,
         )
     )
     request = IntakeRequest(
