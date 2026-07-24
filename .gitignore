@@ -13,3 +13,5 @@ htmlcov/
 .env
 .DS_Store
 
+# Local Rubber Duck configuration contains an authentication token.
+.rubberduck/

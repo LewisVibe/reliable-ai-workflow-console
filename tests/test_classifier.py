@@ -5,7 +5,11 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from workflow_console.classifier import ModelBackedClassifier, RuleClassifier
+from workflow_console.classifier import (
+    ModelBackedClassifier,
+    ReviewOnClassifierError,
+    RuleClassifier,
+)
 from workflow_console.models import Category, IntakeRequest, Priority, Source
 
 
@@ -109,3 +113,21 @@ def test_model_adapter_rejects_invalid_output() -> None:
     )
     with pytest.raises(ValidationError):
         ModelBackedClassifier(client).classify(request_for("Product fault"))
+
+
+def test_provider_failure_is_converted_to_review_decision() -> None:
+    invalid = ModelBackedClassifier(
+        FakeModelClient(
+            {
+                "category": "invented-category",
+                "priority": "normal",
+                "confidence": 2,
+                "route_reason": "Invalid output should never reach the workflow.",
+                "risk_flags": [],
+            }
+        )
+    )
+    result = ReviewOnClassifierError(invalid).classify(request_for("Product fault"))
+    assert result.confidence == 0
+    assert result.priority is Priority.HIGH
+    assert result.risk_flags == ["classifier_failure"]

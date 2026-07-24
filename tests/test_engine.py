@@ -5,7 +5,14 @@ from datetime import UTC, datetime
 import pytest
 
 from workflow_console.engine import WorkflowEngine
-from workflow_console.models import ActorActionRequest, IntakeRequest, ItemStatus, Source
+from workflow_console.integrations import ActionResult, IntegrationError
+from workflow_console.models import (
+    ActorActionRequest,
+    IntakeRequest,
+    ItemStatus,
+    RetryActionRequest,
+    Source,
+)
 from workflow_console.seed import DEMO_TENANT, seed_demo
 from workflow_console.store import (
     InvalidTransition,
@@ -80,8 +87,9 @@ def test_approve_records_completed_receipt(
         ActorActionRequest(actor="reviewer", expected_version=1),
     )
     assert updated.status is ItemStatus.COMPLETED
-    assert updated.version == 2
-    assert receipt.external_ref == f"demo://approved-draft/{item.id}"
+    assert updated.version == 3
+    assert receipt.external_ref == f"dry-run://crm/{item.id}"
+    assert receipt.attempt_count == 1
 
 
 def test_repeated_approve_returns_same_receipt(
@@ -92,7 +100,7 @@ def test_repeated_approve_returns_same_receipt(
     _, first = engine.approve(item.id, action)
     _, second = engine.approve(item.id, action)
     assert second.id == first.id
-    assert len(engine.store.list_audit_events("test-tenant")) == 2
+    assert len(engine.store.list_audit_events("test-tenant")) == 3
 
 
 def test_version_conflict_prevents_stale_action(
@@ -126,7 +134,7 @@ def test_cannot_reject_completed_item(
     with pytest.raises(InvalidTransition):
         engine.reject(
             item.id,
-            ActorActionRequest(actor="reviewer", expected_version=2),
+            ActorActionRequest(actor="reviewer", expected_version=3),
         )
 
 
@@ -160,6 +168,76 @@ def test_demo_seed_has_mixed_operational_state(store: SQLiteStore) -> None:
     assert snapshot.metrics.high_priority == 2
     assert snapshot.metrics.duplicate_events == 1
     assert any(source.status == "degraded" for source in snapshot.source_health)
+
+
+class RecoveringActionAdapter:
+    name = "test"
+    external_actions_enabled = True
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def execute(self, item, *, idempotency_key: str) -> ActionResult:
+        self.calls += 1
+        if self.calls == 1:
+            raise IntegrationError("temporary CRM outage")
+        return ActionResult(external_ref=f"crm://deal/{item.id}")
+
+
+def test_failed_action_can_be_retried_safely(
+    store: SQLiteStore, scheduling_request: IntakeRequest
+) -> None:
+    adapter = RecoveringActionAdapter()
+    engine = WorkflowEngine(store, action_adapter=adapter)
+    item, _ = engine.ingest(scheduling_request)
+
+    failed_item, failed_receipt = engine.approve(
+        item.id,
+        ActorActionRequest(actor="reviewer", expected_version=1),
+    )
+    assert failed_item.status is ItemStatus.ACTION_FAILED
+    assert failed_receipt.status.value == "failed"
+    assert failed_receipt.attempt_count == 1
+
+    completed_item, completed_receipt = engine.retry(
+        failed_receipt.id,
+        RetryActionRequest(actor="reviewer", note="CRM recovered"),
+    )
+    assert completed_item.status is ItemStatus.COMPLETED
+    assert completed_receipt.attempt_count == 2
+    assert completed_receipt.external_ref == f"crm://deal/{item.id}"
+    assert adapter.calls == 2
+
+
+def test_dashboard_metrics_are_not_truncated_to_display_limit(store: SQLiteStore) -> None:
+    engine = WorkflowEngine(store)
+    for index in range(55):
+        request = IntakeRequest(
+            tenant_id="large-tenant",
+            source=Source.WEB_FORM,
+            external_id=f"lead-{index}",
+            subject="Move my appointment",
+            body="Please move the appointment to Friday afternoon.",
+            customer_email="customer@example.com",
+            metadata={"batch": "load-test"},
+            received_at=datetime.now(UTC),
+        )
+        engine.ingest(request)
+
+    snapshot = engine.dashboard("large-tenant")
+    assert snapshot.metrics.total_items == 55
+    assert len(snapshot.items) == 50
+
+
+def test_duplicate_metric_is_not_truncated_to_audit_display_limit(
+    engine: WorkflowEngine, scheduling_request: IntakeRequest
+) -> None:
+    engine.ingest(scheduling_request)
+    for _ in range(35):
+        engine.ingest(scheduling_request)
+    snapshot = engine.dashboard("test-tenant")
+    assert snapshot.metrics.duplicate_events == 35
+    assert len(snapshot.audit_events) == 30
 
 
 def test_reset_removes_all_tenant_data(

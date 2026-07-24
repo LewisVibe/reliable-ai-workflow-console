@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 
 from .classifier import RuleClassifier, StructuredClassifier
+from .integrations import ActionAdapter, DryRunActionAdapter, IntegrationError
 from .models import (
     ActionReceipt,
     ActorActionRequest,
@@ -11,6 +12,7 @@ from .models import (
     IntakeRequest,
     ItemStatus,
     Priority,
+    RetryActionRequest,
     WorkItem,
 )
 from .store import SQLiteStore
@@ -23,10 +25,12 @@ class WorkflowEngine:
         self,
         store: SQLiteStore,
         classifier: StructuredClassifier | None = None,
+        action_adapter: ActionAdapter | None = None,
         review_threshold: float = 0.78,
     ) -> None:
         self.store = store
         self.classifier = classifier or RuleClassifier()
+        self.action_adapter = action_adapter or DryRunActionAdapter()
         self.review_threshold = review_threshold
 
     @staticmethod
@@ -70,6 +74,7 @@ class WorkflowEngine:
             subject=request.subject,
             body=request.body,
             customer_email=request.customer_email,
+            metadata=request.metadata,
             category=classification.category,
             priority=classification.priority,
             confidence=classification.confidence,
@@ -94,12 +99,39 @@ class WorkflowEngine:
     def approve(
         self, item_id: str, action: ActorActionRequest
     ) -> tuple[WorkItem, ActionReceipt]:
-        return self.store.approve(
+        item, receipt, should_dispatch = self.store.prepare_approval(
             item_id,
             expected_version=action.expected_version,
             actor=action.actor,
             note=action.note,
         )
+        if not should_dispatch:
+            return item, receipt
+        return self._dispatch(item, receipt)
+
+    def _dispatch(
+        self, item: WorkItem, receipt: ActionReceipt
+    ) -> tuple[WorkItem, ActionReceipt]:
+        try:
+            result = self.action_adapter.execute(
+                item, idempotency_key=receipt.idempotency_key
+            )
+        except IntegrationError as exc:
+            return self.store.fail_action(receipt.id, error=str(exc))
+        return self.store.complete_action(
+            receipt.id,
+            external_ref=result.external_ref,
+        )
+
+    def retry(
+        self, receipt_id: str, action: RetryActionRequest
+    ) -> tuple[WorkItem, ActionReceipt]:
+        item, receipt = self.store.prepare_retry(
+            receipt_id,
+            actor=action.actor,
+            note=action.note,
+        )
+        return self._dispatch(item, receipt)
 
     def reject(self, item_id: str, action: ActorActionRequest) -> WorkItem:
         return self.store.reject(

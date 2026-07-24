@@ -7,8 +7,9 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
 
+from .action_store import SQLiteActionStoreMixin
+from .errors import InvalidTransition, ItemNotFound, StoreError, VersionConflict
 from .models import (
     ActionReceipt,
     ActionStatus,
@@ -21,23 +22,6 @@ from .models import (
     WorkItem,
 )
 
-
-class StoreError(RuntimeError):
-    """Base persistence error."""
-
-
-class ItemNotFound(StoreError):
-    pass
-
-
-class VersionConflict(StoreError):
-    pass
-
-
-class InvalidTransition(StoreError):
-    pass
-
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS work_items (
     id TEXT PRIMARY KEY,
@@ -48,6 +32,7 @@ CREATE TABLE IF NOT EXISTS work_items (
     subject TEXT NOT NULL,
     body TEXT NOT NULL,
     customer_email TEXT,
+    metadata_json TEXT NOT NULL DEFAULT '{}',
     category TEXT NOT NULL,
     priority TEXT NOT NULL,
     confidence REAL NOT NULL,
@@ -111,7 +96,7 @@ def _parse_datetime(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
-class SQLiteStore:
+class SQLiteStore(SQLiteActionStoreMixin):
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -135,6 +120,15 @@ class SQLiteStore:
         with self.connection() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.executescript(SCHEMA)
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(work_items)").fetchall()
+            }
+            if "metadata_json" not in columns:
+                connection.execute(
+                    "ALTER TABLE work_items "
+                    "ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'"
+                )
 
     @staticmethod
     def _item_from_row(row: sqlite3.Row) -> WorkItem:
@@ -147,6 +141,7 @@ class SQLiteStore:
             subject=row["subject"],
             body=row["body"],
             customer_email=row["customer_email"],
+            metadata=json.loads(row["metadata_json"]),
             category=row["category"],
             priority=row["priority"],
             confidence=row["confidence"],
@@ -227,29 +222,13 @@ class SQLiteStore:
 
     def create_item(self, item: WorkItem) -> tuple[WorkItem, bool]:
         with self.connection() as connection:
-            existing = connection.execute(
-                "SELECT * FROM work_items WHERE idempotency_key = ?",
-                (item.idempotency_key,),
-            ).fetchone()
-            if existing:
-                existing_item = self._item_from_row(existing)
-                self._insert_audit(
-                    connection,
-                    tenant_id=existing_item.tenant_id,
-                    item_id=existing_item.id,
-                    event_type="duplicate_ignored",
-                    actor="workflow-engine",
-                    details={"source": item.source.value, "external_id": item.external_id},
-                )
-                return existing_item, False
-
-            connection.execute(
+            cursor = connection.execute(
                 """
-                INSERT INTO work_items (
+                INSERT OR IGNORE INTO work_items (
                     id, tenant_id, source, external_id, idempotency_key, subject, body,
-                    customer_email, category, priority, confidence, route_reason,
+                    customer_email, metadata_json, category, priority, confidence, route_reason,
                     risk_flags_json, status, draft_reply, version, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     item.id,
@@ -260,6 +239,7 @@ class SQLiteStore:
                     item.subject,
                     item.body,
                     str(item.customer_email) if item.customer_email else None,
+                    json.dumps(item.metadata, sort_keys=True),
                     item.category.value,
                     item.priority.value,
                     item.confidence,
@@ -272,6 +252,24 @@ class SQLiteStore:
                     item.updated_at.isoformat(),
                 ),
             )
+            if cursor.rowcount == 0:
+                existing = connection.execute(
+                    "SELECT * FROM work_items WHERE idempotency_key = ?",
+                    (item.idempotency_key,),
+                ).fetchone()
+                if not existing:
+                    raise StoreError("duplicate item could not be reloaded")
+                existing_item = self._item_from_row(existing)
+                self._insert_audit(
+                    connection,
+                    tenant_id=existing_item.tenant_id,
+                    item_id=existing_item.id,
+                    event_type="duplicate_ignored",
+                    actor="workflow-engine",
+                    details={"source": item.source.value, "external_id": item.external_id},
+                )
+                return existing_item, False
+
             self._insert_audit(
                 connection,
                 tenant_id=item.tenant_id,
@@ -330,6 +328,23 @@ class SQLiteStore:
             ).fetchall()
         return [self._audit_from_row(row) for row in rows]
 
+    def list_action_receipts(
+        self, tenant_id: str, limit: int = 50
+    ) -> list[ActionReceipt]:
+        with self.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT action_receipts.*
+                FROM action_receipts
+                JOIN work_items ON work_items.id = action_receipts.item_id
+                WHERE work_items.tenant_id = ?
+                ORDER BY action_receipts.updated_at DESC
+                LIMIT ?
+                """,
+                (tenant_id, limit),
+            ).fetchall()
+        return [self._receipt_from_row(row) for row in rows]
+
     def add_audit(
         self,
         *,
@@ -362,124 +377,6 @@ class SQLiteStore:
             )
         if ItemStatus(row["status"]) not in allowed_statuses:
             raise InvalidTransition(f"cannot transition from {row['status']}")
-
-    def approve(
-        self, item_id: str, *, expected_version: int, actor: str, note: str | None
-    ) -> tuple[WorkItem, ActionReceipt]:
-        with self.connection() as connection:
-            row = connection.execute(
-                "SELECT * FROM work_items WHERE id = ?", (item_id,)
-            ).fetchone()
-            if not row:
-                raise ItemNotFound(item_id)
-
-            existing_receipt = connection.execute(
-                "SELECT * FROM action_receipts WHERE idempotency_key = ?",
-                (f"{item_id}:draft-approved",),
-            ).fetchone()
-            if ItemStatus(row["status"]) is ItemStatus.COMPLETED and existing_receipt:
-                return self._item_from_row(row), self._receipt_from_row(existing_receipt)
-
-            self._validate_transition(
-                row,
-                expected_version=expected_version,
-                allowed_statuses={ItemStatus.NEEDS_REVIEW, ItemStatus.READY},
-            )
-            now = utc_now()
-            receipt = ActionReceipt(
-                id=uuid4().hex,
-                item_id=item_id,
-                idempotency_key=f"{item_id}:draft-approved",
-                action_kind="draft_reply_approved",
-                status=ActionStatus.COMPLETED,
-                attempt_count=1,
-                external_ref=f"demo://approved-draft/{item_id}",
-                last_error=None,
-                created_at=now,
-                updated_at=now,
-            )
-            connection.execute(
-                """
-                INSERT INTO action_receipts (
-                    id, item_id, idempotency_key, action_kind, status, attempt_count,
-                    external_ref, last_error, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    receipt.id,
-                    receipt.item_id,
-                    receipt.idempotency_key,
-                    receipt.action_kind,
-                    receipt.status.value,
-                    receipt.attempt_count,
-                    receipt.external_ref,
-                    receipt.last_error,
-                    receipt.created_at.isoformat(),
-                    receipt.updated_at.isoformat(),
-                ),
-            )
-            connection.execute(
-                """
-                UPDATE work_items
-                SET status = ?, version = version + 1, updated_at = ?
-                WHERE id = ?
-                """,
-                (ItemStatus.COMPLETED.value, now.isoformat(), item_id),
-            )
-            self._insert_audit(
-                connection,
-                tenant_id=row["tenant_id"],
-                item_id=item_id,
-                event_type="draft_approved",
-                actor=actor,
-                details={
-                    "receipt_id": receipt.id,
-                    "external_action": "simulated",
-                    "note": note,
-                },
-                occurred_at=now,
-            )
-            updated = connection.execute(
-                "SELECT * FROM work_items WHERE id = ?", (item_id,)
-            ).fetchone()
-            return self._item_from_row(updated), receipt
-
-    def reject(
-        self, item_id: str, *, expected_version: int, actor: str, note: str | None
-    ) -> WorkItem:
-        with self.connection() as connection:
-            row = connection.execute(
-                "SELECT * FROM work_items WHERE id = ?", (item_id,)
-            ).fetchone()
-            if not row:
-                raise ItemNotFound(item_id)
-            self._validate_transition(
-                row,
-                expected_version=expected_version,
-                allowed_statuses={ItemStatus.NEEDS_REVIEW, ItemStatus.READY},
-            )
-            now = utc_now()
-            connection.execute(
-                """
-                UPDATE work_items
-                SET status = ?, version = version + 1, updated_at = ?
-                WHERE id = ?
-                """,
-                (ItemStatus.REJECTED.value, now.isoformat(), item_id),
-            )
-            self._insert_audit(
-                connection,
-                tenant_id=row["tenant_id"],
-                item_id=item_id,
-                event_type="draft_rejected",
-                actor=actor,
-                details={"note": note},
-                occurred_at=now,
-            )
-            updated = connection.execute(
-                "SELECT * FROM work_items WHERE id = ?", (item_id,)
-            ).fetchone()
-            return self._item_from_row(updated)
 
     def record_source_success(
         self, tenant_id: str, source_id: str, item_count: int
@@ -570,19 +467,38 @@ class SQLiteStore:
     def dashboard(self, tenant_id: str) -> DashboardSnapshot:
         items = self.list_items(tenant_id)
         audit_events = self.list_audit_events(tenant_id)
+        with self.connection() as connection:
+            totals = connection.execute(
+                """
+                SELECT
+                    COUNT(*) AS total_items,
+                    SUM(CASE WHEN status IN ('needs_review', 'ready') THEN 1 ELSE 0 END)
+                        AS needs_review,
+                    SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
+                    SUM(CASE WHEN priority IN ('urgent', 'high') THEN 1 ELSE 0 END)
+                        AS high_priority,
+                    SUM(CASE WHEN status = 'action_failed' THEN 1 ELSE 0 END)
+                        AS failed_actions
+                FROM work_items
+                WHERE tenant_id = ?
+                """,
+                (tenant_id,),
+            ).fetchone()
+            duplicates = connection.execute(
+                """
+                SELECT COUNT(*) AS duplicate_events
+                FROM audit_events
+                WHERE tenant_id = ? AND event_type = 'duplicate_ignored'
+                """,
+                (tenant_id,),
+            ).fetchone()
         metrics = DashboardMetrics(
-            total_items=len(items),
-            needs_review=sum(
-                item.status in {ItemStatus.NEEDS_REVIEW, ItemStatus.READY}
-                for item in items
-            ),
-            completed=sum(item.status is ItemStatus.COMPLETED for item in items),
-            high_priority=sum(
-                item.priority.value in {"urgent", "high"} for item in items
-            ),
-            duplicate_events=sum(
-                event.event_type == "duplicate_ignored" for event in audit_events
-            ),
+            total_items=totals["total_items"],
+            needs_review=totals["needs_review"] or 0,
+            completed=totals["completed"] or 0,
+            high_priority=totals["high_priority"] or 0,
+            duplicate_events=duplicates["duplicate_events"],
+            failed_actions=totals["failed_actions"] or 0,
         )
         return DashboardSnapshot(
             tenant_id=tenant_id,
@@ -590,6 +506,7 @@ class SQLiteStore:
             metrics=metrics,
             items=items,
             audit_events=audit_events,
+            action_receipts=self.list_action_receipts(tenant_id),
             source_health=self.list_source_health(tenant_id),
         )
 
@@ -614,4 +531,3 @@ class SQLiteStore:
             connection.execute(
                 "DELETE FROM source_health WHERE tenant_id = ?", (tenant_id,)
             )
-

@@ -1,0 +1,82 @@
+{
+  "name": "RelayOps - validated lead intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "relayops-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "72d0f269-4bf6-4e62-bfa0-5a13281ad0e2",
+      "name": "Website lead webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-520, 0],
+      "webhookId": "relayops-lead"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $json.body ?? $json;\nreturn [{ json: {\n  tenant_id: input.tenant_id ?? 'northstar-field-services',\n  source: 'web_form',\n  external_id: String(input.id ?? input.submission_id),\n  subject: input.subject ?? 'New website enquiry',\n  body: input.message ?? input.body,\n  customer_email: input.email ?? null,\n  metadata: {\n    campaign: input.campaign ?? 'direct',\n    form_id: input.form_id ?? 'website-lead'\n  },\n  received_at: input.received_at ?? new Date().toISOString()\n} }];"
+      },
+      "id": "5848c15d-862f-4d76-b5ea-f2cff68a6f84",
+      "name": "Normalize lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-280, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RELAYOPS_URL + '/api/intake' }}",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "f16812ba-1068-4bd9-a728-2932640be5e3",
+      "name": "Send to RelayOps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-20, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "57f44c49-f063-4350-b0e1-589f876ca2dc",
+      "name": "Acknowledge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [240, 0]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Website lead webhook": {
+      "main": [[{ "node": "Normalize lead", "type": "main", "index": 0 }]]
+    },
+    "Normalize lead": {
+      "main": [[{ "node": "Send to RelayOps", "type": "main", "index": 0 }]]
+    },
+    "Send to RelayOps": {
+      "main": [[{ "node": "Acknowledge", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "5dbaefdd-e7b8-4ad5-a87e-94d81d3770c9",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

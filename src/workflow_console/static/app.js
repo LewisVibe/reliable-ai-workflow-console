@@ -2,16 +2,8 @@ const TENANT = "northstar-field-services";
 
 const state = { snapshot: null, selectedId: null, filter: "all" };
 
-const escapeHtml = (value = "") =>
-  String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-
 const titleCase = (value) =>
-  value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  String(value).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 const relativeTime = (dateString) => {
   const seconds = Math.max(1, Math.floor((Date.now() - new Date(dateString)) / 1000));
@@ -21,15 +13,39 @@ const relativeTime = (dateString) => {
   return `${Math.floor(seconds / 86400)}d ago`;
 };
 
+const element = (tag, { className, text, attributes } = {}, children = []) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = String(text);
+  Object.entries(attributes || {}).forEach(([name, value]) => {
+    node.setAttribute(name, String(value));
+  });
+  node.append(...children);
+  return node;
+};
+
+const replace = (target, ...children) => target.replaceChildren(...children);
+
+const badge = (value, prefix = "tag") =>
+  element("span", {
+    className: prefix === "status" ? `status status-${value}` : prefix,
+    text: titleCase(value),
+  });
+
 const toast = (message) => {
-  const element = document.querySelector("#toast");
-  element.textContent = message;
-  element.classList.add("show");
-  window.setTimeout(() => element.classList.remove("show"), 2600);
+  const target = document.querySelector("#toast");
+  target.textContent = message;
+  target.classList.add("show");
+  window.setTimeout(() => target.classList.remove("show"), 2600);
 };
 
 const api = async (path, options = {}) => {
-  const response = await fetch(path, {
+  const url = new URL(path, window.location.origin);
+  const allowedPath = url.pathname === "/health" || url.pathname.startsWith("/api/");
+  if (url.origin !== window.location.origin || !allowedPath) {
+    throw new Error("Blocked a request outside the RelayOps API boundary.");
+  }
+  const response = await fetch(url, {
     headers: { "Content-Type": "application/json", ...(options.headers || {}) },
     ...options,
   });
@@ -66,148 +82,224 @@ const renderQueue = () => {
   const body = document.querySelector("#queue-body");
   const items = filteredItems();
   if (!items.length) {
-    body.innerHTML =
-      '<tr><td colspan="5" class="loading-row">No items match this view.</td></tr>';
+    replace(
+      body,
+      element("tr", {}, [
+        element("td", {
+          className: "loading-row",
+          text: "No items match this view.",
+          attributes: { colspan: "5" },
+        }),
+      ]),
+    );
     return;
   }
-  body.innerHTML = items
-    .map(
-      (item) => `
-        <tr data-item-id="${item.id}" class="${item.id === state.selectedId ? "selected" : ""}">
-          <td class="request-cell">
-            <strong>${escapeHtml(item.subject)}</strong>
-            <small>${titleCase(item.source)} · ${relativeTime(item.created_at)}</small>
-          </td>
-          <td><span class="tag">${titleCase(item.category)}</span></td>
-          <td><span class="tag priority-${item.priority}">${titleCase(item.priority)}</span></td>
-          <td>
-            <div class="confidence">
-              <span>${Math.round(item.confidence * 100)}%</span>
-              <span class="confidence-track">
-                <span style="width:${item.confidence * 100}%"></span>
-              </span>
-            </div>
-          </td>
-          <td><span class="status status-${item.status}">${titleCase(item.status)}</span></td>
-        </tr>
-      `,
-    )
-    .join("");
 
-  body.querySelectorAll("tr[data-item-id]").forEach((row) => {
+  const rows = items.map((item) => {
+    const confidenceBar = element("span");
+    confidenceBar.style.width = `${Math.max(0, Math.min(100, item.confidence * 100))}%`;
+    const row = element(
+      "tr",
+      { className: item.id === state.selectedId ? "selected" : "" },
+      [
+        element("td", { className: "request-cell" }, [
+          element("strong", { text: item.subject }),
+          element("small", {
+            text: `${titleCase(item.source)} · ${relativeTime(item.created_at)}`,
+          }),
+        ]),
+        element("td", {}, [badge(item.category)]),
+        element("td", {}, [
+          badge(item.priority, `tag priority-${item.priority}`),
+        ]),
+        element("td", {}, [
+          element("div", { className: "confidence" }, [
+            element("span", { text: `${Math.round(item.confidence * 100)}%` }),
+            element("span", { className: "confidence-track" }, [confidenceBar]),
+          ]),
+        ]),
+        element("td", {}, [badge(item.status, "status")]),
+      ],
+    );
     row.addEventListener("click", () => {
-      state.selectedId = row.dataset.itemId;
+      state.selectedId = item.id;
       renderQueue();
       renderDetail();
     });
+    return row;
   });
+  replace(body, ...rows);
+};
+
+const detailSection = (label, content, className) =>
+  element("div", { className: "detail-section" }, [
+    element("label", { text: label }),
+    className ? element("div", { className }, [content]) : content,
+  ]);
+
+const renderEmptyDetail = (panel) => {
+  replace(
+    panel,
+    element("div", { className: "empty-state" }, [
+      element("span", { text: "↗" }),
+      element("h3", { text: "Select a work item" }),
+      element("p", {
+        text: "Review the classification, draft and audit context before acting.",
+      }),
+    ]),
+  );
 };
 
 const renderDetail = () => {
   const panel = document.querySelector("#detail-panel");
   const item = state.snapshot.items.find((candidate) => candidate.id === state.selectedId);
   if (!item) {
-    panel.innerHTML = `
-      <div class="empty-state">
-        <span>↗</span>
-        <h3>Select a work item</h3>
-        <p>Review the classification, draft and audit context before acting.</p>
-      </div>`;
+    renderEmptyDetail(panel);
     return;
   }
-  const canAct = ["needs_review", "ready"].includes(item.status);
-  const riskMarkup = item.risk_flags.length
-    ? item.risk_flags
-        .map((risk) => `<span class="risk-flag">${titleCase(risk)}</span>`)
-        .join("")
-    : '<span class="tag">No elevated risk flags</span>';
-  panel.innerHTML = `
-    <div class="detail-head">
-      <div class="detail-meta">
-        <span class="status status-${item.status}">${titleCase(item.status)}</span>
-        <span class="tag">v${item.version}</span>
-      </div>
-      <h3>${escapeHtml(item.subject)}</h3>
-      <p>${escapeHtml(item.customer_email || "No verified customer email")}</p>
-    </div>
-    <div class="detail-body">
-      <div class="detail-section">
-        <label>Incoming request</label>
-        <p>${escapeHtml(item.body)}</p>
-      </div>
-      <div class="detail-section">
-        <label>Routing decision</label>
-        <div class="reason-box"><p>${escapeHtml(item.route_reason)}</p></div>
-      </div>
-      <div class="detail-section">
-        <label>Guardrail checks</label>
-        <div class="risk-list">${riskMarkup}</div>
-      </div>
-      <div class="detail-section">
-        <label>Proposed draft · never auto-sent</label>
-        <div class="draft-box"><p>${escapeHtml(item.draft_reply)}</p></div>
-      </div>
-      ${
-        canAct
-          ? `<div class="detail-actions">
-              <button class="button danger" id="reject-item">Reject</button>
-              <button class="button primary" id="approve-item">Approve draft</button>
-            </div>`
-          : `<div class="reason-box">
-              <p>This decision is locked and recorded in the audit trail.</p>
-            </div>`
-      }
-    </div>`;
 
+  const receipt = state.snapshot.action_receipts.find(
+    (candidate) => candidate.item_id === item.id,
+  );
+  const canAct = ["needs_review", "ready"].includes(item.status);
+  const canRetry = item.status === "action_failed" && receipt?.status === "failed";
+  const riskChildren = item.risk_flags.length
+    ? item.risk_flags.map((risk) =>
+        element("span", { className: "risk-flag", text: titleCase(risk) }),
+      )
+    : [badge("No elevated risk flags")];
+
+  const actions = element("div", { className: "detail-actions" });
   if (canAct) {
-    document
-      .querySelector("#approve-item")
-      .addEventListener("click", () => actOnItem("approve"));
-    document
-      .querySelector("#reject-item")
-      .addEventListener("click", () => actOnItem("reject"));
+    const reject = element("button", {
+      className: "button danger",
+      text: "Reject",
+      attributes: { type: "button" },
+    });
+    const approve = element("button", {
+      className: "button primary",
+      text: "Approve draft",
+      attributes: { type: "button" },
+    });
+    reject.addEventListener("click", () => actOnItem("reject"));
+    approve.addEventListener("click", () => actOnItem("approve"));
+    actions.append(reject, approve);
+  } else if (canRetry) {
+    const retry = element("button", {
+      className: "button primary",
+      text: "Retry failed action",
+      attributes: { type: "button" },
+    });
+    retry.addEventListener("click", () => retryAction(receipt.id));
+    actions.append(retry);
+  } else {
+    actions.append(
+      element("div", { className: "reason-box" }, [
+        element("p", {
+          text:
+            item.status === "action_pending"
+              ? "The approved action is waiting for dispatch."
+              : "This decision is locked and recorded in the audit trail.",
+        }),
+      ]),
+    );
   }
+
+  const receiptSection = receipt
+    ? detailSection(
+        "Action receipt",
+        element("p", {
+          text: `${titleCase(receipt.status)} · ${receipt.attempt_count} attempt${
+            receipt.attempt_count === 1 ? "" : "s"
+          }${receipt.external_ref ? ` · ${receipt.external_ref}` : ""}${
+            receipt.last_error ? ` · ${receipt.last_error}` : ""
+          }`,
+        }),
+        "reason-box",
+      )
+    : null;
+
+  replace(
+    panel,
+    element("div", { className: "detail-head" }, [
+      element("div", { className: "detail-meta" }, [
+        badge(item.status, "status"),
+        badge(`v${item.version}`),
+      ]),
+      element("h3", { text: item.subject }),
+      element("p", { text: item.customer_email || "No verified customer email" }),
+    ]),
+    element(
+      "div",
+      { className: "detail-body" },
+      [
+        detailSection("Incoming request", element("p", { text: item.body })),
+        detailSection(
+          "Routing decision",
+          element("p", { text: item.route_reason }),
+          "reason-box",
+        ),
+        detailSection(
+          "Guardrail checks",
+          element("div", { className: "risk-list" }, riskChildren),
+        ),
+        detailSection(
+          "Proposed draft · never auto-sent",
+          element("p", { text: item.draft_reply }),
+          "draft-box",
+        ),
+        receiptSection,
+        actions,
+      ].filter(Boolean),
+    ),
+  );
 };
 
 const renderSources = () => {
   const list = document.querySelector("#source-list");
-  list.innerHTML = state.snapshot.source_health
-    .map(
-      (source) => `
-        <div class="source-row">
-          <span class="source-icon">${escapeHtml(source.source_id.slice(0, 2))}</span>
-          <span>
-            <strong>${titleCase(source.source_id)}</strong>
-            <small>${
-              source.last_error
-                ? escapeHtml(source.last_error)
-                : `${source.item_count} item${source.item_count === 1 ? "" : "s"} processed`
-            }</small>
-          </span>
-          <span class="health ${source.status}">${titleCase(source.status)}</span>
-        </div>`,
-    )
-    .join("");
+  const rows = state.snapshot.source_health.map((source) =>
+    element("div", { className: "source-row" }, [
+      element("span", { className: "source-icon", text: source.source_id.slice(0, 2) }),
+      element("span", {}, [
+        element("strong", { text: titleCase(source.source_id) }),
+        element("small", {
+          text:
+            source.last_error ||
+            `${source.item_count} item${source.item_count === 1 ? "" : "s"} processed`,
+        }),
+      ]),
+      element("span", {
+        className: `health ${source.status}`,
+        text: titleCase(source.status),
+      }),
+    ]),
+  );
+  replace(list, ...rows);
 };
 
 const renderAudit = () => {
   const list = document.querySelector("#audit-list");
-  list.innerHTML = state.snapshot.audit_events
-    .slice(0, 8)
-    .map(
-      (event) => `
-        <li class="audit-item">
-          <span class="audit-dot">${event.event_type === "draft_approved" ? "✓" : "•"}</span>
-          <span>
-            <strong>${titleCase(event.event_type)}</strong>
-            <small>${escapeHtml(event.actor)}${
-              event.details.source ? ` · ${titleCase(event.details.source)}` : ""
-            }</small>
-          </span>
-          <time datetime="${event.occurred_at}">${relativeTime(event.occurred_at)}</time>
-        </li>`,
-    )
-    .join("");
+  const events = state.snapshot.audit_events.slice(0, 8).map((event) =>
+    element("li", { className: "audit-item" }, [
+      element("span", {
+        className: "audit-dot",
+        text: event.event_type === "action_completed" ? "✓" : "•",
+      }),
+      element("span", {}, [
+        element("strong", { text: titleCase(event.event_type) }),
+        element("small", {
+          text: `${event.actor}${
+            event.details.source ? ` · ${titleCase(event.details.source)}` : ""
+          }`,
+        }),
+      ]),
+      element("time", {
+        text: relativeTime(event.occurred_at),
+        attributes: { datetime: event.occurred_at },
+      }),
+    ]),
+  );
+  replace(list, ...events);
 };
 
 const render = () => {
@@ -233,7 +325,7 @@ const actOnItem = async (action) => {
   const item = state.snapshot.items.find((candidate) => candidate.id === state.selectedId);
   if (!item) return;
   try {
-    await api(`/api/items/${item.id}/${action}`, {
+    const result = await api(`/api/items/${item.id}/${action}`, {
       method: "POST",
       body: JSON.stringify({
         actor: "demo.operator@relayops.local",
@@ -241,7 +333,34 @@ const actOnItem = async (action) => {
         note: `Reviewed through the portfolio demo (${action}).`,
       }),
     });
-    toast(action === "approve" ? "Draft approved; action receipt recorded." : "Draft rejected.");
+    const failed = result.receipt?.status === "failed";
+    toast(
+      failed
+        ? "Approval recorded, but dispatch failed. The action can be retried safely."
+        : action === "approve"
+          ? "Draft approved; action receipt recorded."
+          : "Draft rejected.",
+    );
+    await loadDashboard();
+  } catch (error) {
+    toast(error.message);
+  }
+};
+
+const retryAction = async (receiptId) => {
+  try {
+    const result = await api(`/api/actions/${receiptId}/retry`, {
+      method: "POST",
+      body: JSON.stringify({
+        actor: "demo.operator@relayops.local",
+        note: "Manual retry requested from the operations console.",
+      }),
+    });
+    toast(
+      result.receipt.status === "completed"
+        ? "Action completed on retry."
+        : "Action failed again; the receipt remains available for review.",
+    );
     await loadDashboard();
   } catch (error) {
     toast(error.message);
@@ -288,6 +407,15 @@ document.querySelector("#reset-demo").addEventListener("click", async (event) =>
 });
 
 loadDashboard({ preserveSelection: false }).catch((error) => {
-  document.querySelector("#queue-body").innerHTML =
-    `<tr><td colspan="5" class="loading-row">${escapeHtml(error.message)}</td></tr>`;
+  const body = document.querySelector("#queue-body");
+  replace(
+    body,
+    element("tr", {}, [
+      element("td", {
+        className: "loading-row",
+        text: error.message,
+        attributes: { colspan: "5" },
+      }),
+    ]),
+  );
 });
