@@ -3,9 +3,10 @@
 ## Demo limitations
 
 RelayOps is a reference implementation. It has no authentication and must not be
-exposed to the public internet as-is. All included records are synthetic, and
-approval creates a local `demo://` receipt rather than contacting another
-system.
+exposed to the public internet as-is. All included records are synthetic.
+Classification uses deterministic rules and approval creates a local
+`dry-run://` receipt unless an operator explicitly configures signed webhook
+providers through runtime environment variables.
 
 ## Before handling real data
 
@@ -15,6 +16,8 @@ system.
 - Store connector secrets in a managed secret service.
 - Apply tenant-level authorisation to every read and write.
 - Rate-limit intake and verify webhook signatures.
+- Require the receiving action gateway to persist RelayOps idempotency keys
+  before writing to a CRM.
 - Encrypt the database, logs, and backups.
 - Add log redaction and a documented retention policy.
 - Review third-party processors and model-provider data settings.

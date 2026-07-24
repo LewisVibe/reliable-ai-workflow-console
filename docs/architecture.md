@@ -31,6 +31,10 @@ event at nearly the same time.
 - `RuleClassifier` is transparent and deterministic. It powers the demo.
 - `ModelBackedClassifier` accepts any `JsonModelClient` and validates the
   returned value as a `Classification`.
+- `SignedWebhookJsonModelClient` connects a provider gateway using an HMAC
+  signature and a stable request key.
+- `ReviewOnClassifierError` turns provider and schema failures into an explicit
+  high-priority review decision.
 
 Provider SDK objects do not leak into the workflow engine. Invalid categories,
 confidence values outside 0–1, and missing explanations fail at the boundary.
@@ -52,10 +56,17 @@ ready to send.
 Approval uses an expected item version. A stale browser tab receives a conflict
 instead of overwriting a newer decision.
 
-The resulting action receipt has its own idempotency key. Repeating the same
-approval returns the original receipt and does not create a second action.
-Receipts use `demo://` references in this repository because no external action
-is performed.
+Approval first creates a pending action receipt in the same transaction that
+moves the item to `action_pending`. The adapter then runs. Success records the
+external reference and failure records a bounded error plus attempt count.
+
+Repeating the approval returns the existing receipt. Retrying a failed receipt
+uses the same idempotency key, so the receiving gateway can prevent a duplicate
+CRM write when a remote action succeeds but its response is interrupted.
+
+The safe default returns a `dry-run://` reference. A configured
+`SignedWebhookActionAdapter` performs an HMAC-authenticated HTTPS request to
+n8n, Make, Zapier, or a custom CRM gateway.
 
 ### Observability
 
@@ -67,6 +78,9 @@ The dashboard combines:
 - append-only audit events;
 - duplicate delivery count;
 - completed action receipts.
+
+Metrics come from full database aggregates; the queue and audit displays remain
+bounded without silently truncating totals.
 
 Production monitoring would export these events to OpenTelemetry and alert on
 stale cursors, repeated connector failures, and a queue older than its service
@@ -87,7 +101,7 @@ flowchart TB
       E["Classifier adapter"]
       F["Policy gate"]
       G["Review API and UI"]
-      H["Action adapter"]
+      H["Dry-run or signed action adapter"]
     end
 
     subgraph State
@@ -103,6 +117,7 @@ flowchart TB
     D <--> I
     G <--> I
     H <--> I
+    H --> L["n8n / Make / CRM gateway"]
     D --> J
     H --> J
     K -. runtime secrets .-> D

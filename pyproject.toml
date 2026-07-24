@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reliable-ai-workflow-console"
-version = "0.1.0"
+version = "0.2.0"
 description = "Production-minded reference for guardrailed AI workflow operations."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,8 +19,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-  "httpx>=0.28,<1",
-  "pytest>=8.4,<9",
+  "httpx2>=2,<3",
+  "pytest>=9.0.3,<10",
   "pytest-cov>=6.2,<7",
   "ruff>=0.12,<1",
 ]

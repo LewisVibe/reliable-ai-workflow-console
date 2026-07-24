@@ -1,43 +1,61 @@
-# RelayOps — reliable AI workflow console
+# RelayOps — human-reviewed AI workflow operations
 
 [![Tests](https://github.com/LewisVibe/reliable-ai-workflow-console/actions/workflows/tests.yml/badge.svg)](https://github.com/LewisVibe/reliable-ai-workflow-console/actions/workflows/tests.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.116%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Coverage](https://img.shields.io/badge/coverage-97%25-38b000)](#verification)
+[![Coverage](https://img.shields.io/badge/coverage-93%25-38b000)](#verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-RelayOps is a compact reference implementation for the awkward middle of an AI
-automation: the point between receiving a request and allowing software to do
-something with it.
+RelayOps turns inbound email, form, CRM, and webhook events into structured,
+reviewable, and replay-safe actions.
 
-It accepts work from email, forms, CRM records, or webhooks; classifies and
-prioritises each item; drafts a response; and puts uncertain or risky decisions
-in front of a person. Every decision is persisted, versioned, and visible in an
-audit trail.
+It validates and deduplicates incoming work, classifies priority and risk,
+drafts a response, and puts uncertain decisions in front of an operator. An
+approval is stored before dispatch. The resulting CRM or automation action has
+a durable receipt, an idempotency key, an attempt count, and a safe retry path.
+
+The default configuration uses a transparent rule classifier and a dry-run
+action adapter. Optional HMAC-signed webhook adapters connect the same workflow
+to n8n, Make, Zapier, a model gateway, or a bespoke CRM service without leaking
+vendor SDKs into the decision engine.
 
 ![RelayOps operations dashboard](docs/dashboard.png)
 
-This is a safe portfolio demo. It uses synthetic data, ships with a transparent
-rule-based classifier, makes no outbound calls, and never sends the drafts it
-creates. A validated model adapter is included so an Anthropic, OpenAI, or local
-provider can be added without moving trust checks into business logic.
+## A practical vertical slice
 
-## What it demonstrates
+One realistic deployment looks like this:
+
+```text
+Website style quiz or customer email
+  → n8n normalizes the event
+  → RelayOps validates and deduplicates it
+  → a structured model gateway extracts category, priority, and risk
+  → policy sends low-confidence or risky work to review
+  → an operator approves the proposed response
+  → a signed webhook creates or updates the CRM record
+  → RelayOps records the external reference or a retryable failure
+```
+
+The importable
+[`n8n-relayops-intake.json`](examples/n8n-relayops-intake.json) workflow
+demonstrates the first half of that path with no embedded credentials.
+
+## Reliability controls
 
 | Concern | Implementation |
 |---|---|
-| Duplicate inbound events | Stable SHA-256 idempotency key and unique database constraint |
-| Uncertain model decisions | Confidence threshold plus explicit review queue |
-| Risky requests | Financial, legal, safety, and security flags force human review |
-| Invalid model output | Strict Pydantic schema validation at the provider boundary |
-| Concurrent reviewers | Optimistic version checks reject stale decisions |
-| Repeated actions | Durable, unique action receipts make approval replay-safe |
-| Silent connector failure | Per-source health, failure counts, and audit events |
-| Operational handover | Docker image, health check, API docs, runbook, and tests |
-
-The repository is deliberately provider-agnostic. Real connectors belong at the
-edges; the review, idempotency, and audit rules should not change whenever a
-client moves from Gmail to Outlook or from HubSpot to another CRM.
+| Duplicate inbound delivery | Stable SHA-256 key plus atomic `INSERT OR IGNORE` database enforcement |
+| Invalid inbound data | Strict Pydantic contracts reject extra fields and malformed values |
+| Uncertain model output | Confidence threshold and explicit human-review queue |
+| Model outage or invalid JSON | High-priority `classifier_failure` item; no model result is trusted |
+| Risky request | Financial, legal, safety, and security flags force review |
+| Concurrent reviewers | Expected-version checks reject stale decisions |
+| Crash before outbound dispatch | Pending action receipt exists before the adapter runs |
+| Repeated outbound delivery | Stable `Idempotency-Key` is sent to the integration gateway |
+| CRM or gateway outage | Failed receipt, bounded error text, attempt count, and manual retry |
+| Dashboard totals | Database aggregates remain correct beyond the 50-row display window |
+| Browser injection surface | DOM-node rendering, same-origin API guard, and restrictive CSP headers |
+| Secret handling | Dry-run defaults; webhook URLs and secrets only come from runtime configuration |
 
 ## Run it
 
@@ -65,37 +83,56 @@ python -m pip install -e ".[dev]"
 workflow-console
 ```
 
-The default SQLite database is created locally and ignored by Git. Set
+The SQLite database is created locally and ignored by Git. Set
 `WORKFLOW_DB_PATH` to choose another location.
 
-## Workflow
+## Integration modes
+
+| Boundary | Safe default | Optional live mode |
+|---|---|---|
+| Classification | Deterministic `RuleClassifier` | HMAC-signed structured-model webhook |
+| Approved action | `dry-run://crm/...` receipt | HMAC-signed CRM/automation webhook |
+
+Copy `.env.example` and configure only the boundary you need. RelayOps fails at
+startup when a live provider is selected without its URL and secret.
+
+The model gateway receives the required JSON Schema. Its result is validated
+again inside RelayOps. The action gateway receives preserved source metadata
+and must return a non-empty external reference.
+
+Full payloads, signature rules, and failure behavior are documented in
+[Integration contracts](docs/integration-contracts.md).
+
+## Action lifecycle
 
 ```mermaid
-flowchart LR
-    A["Email · form · CRM · webhook"] --> B["Strict intake schema"]
-    B --> C["Classifier adapter"]
-    C --> D{"Confidence and risk gate"}
-    D -->|"safe and supported"| E["Ready for review"]
-    D -->|"uncertain or risky"| F["Needs review"]
-    E --> G["Human decision"]
-    F --> G
-    G --> H["Idempotent action receipt"]
-    H --> I["Audit trail and source health"]
+stateDiagram-v2
+    [*] --> Ready
+    [*] --> NeedsReview
+    Ready --> ActionPending: operator approves
+    NeedsReview --> ActionPending: operator approves
+    Ready --> Rejected: operator rejects
+    NeedsReview --> Rejected: operator rejects
+    ActionPending --> Completed: adapter returns external_ref
+    ActionPending --> ActionFailed: timeout / invalid response
+    ActionFailed --> ActionPending: manual retry
 ```
 
-The demo never crosses from `G` into a live third-party system. The receipt uses
-a `demo://` reference so there is no ambiguity about what happened.
+The outbound adapter is invoked synchronously in this compact reference build,
+but the pending receipt is durable. A production worker can claim pending
+receipts without changing the API, policy, or integration contracts.
 
 ## API
 
 | Method | Route | Purpose |
 |---|---|---|
-| `POST` | `/api/intake` | Validate and classify an inbound request |
-| `GET` | `/api/dashboard` | Return metrics, queue state, source health, and audit events |
+| `POST` | `/api/intake` | Validate, classify, preserve metadata, and deduplicate an event |
+| `GET` | `/api/dashboard` | Return aggregate metrics, queue state, receipts, source health, and audit events |
 | `GET` | `/api/items/{id}` | Inspect a single work item |
-| `POST` | `/api/items/{id}/approve` | Approve once using an expected version |
+| `POST` | `/api/items/{id}/approve` | Queue and dispatch one version-safe approved action |
 | `POST` | `/api/items/{id}/reject` | Reject and audit a proposed action |
-| `GET` | `/health` | Liveness and safe-mode status |
+| `POST` | `/api/actions/{receipt_id}/retry` | Retry a failed action using the original idempotency key |
+| `GET` | `/health` | Report classifier, action mode, and external-action status |
 
 Example:
 
@@ -109,48 +146,61 @@ curl -X POST http://localhost:8000/api/intake \
 
 ```text
 src/workflow_console/
-├── api.py          # FastAPI boundary and demo controls
-├── classifier.py   # deterministic baseline and validated model adapter
-├── engine.py       # routing, review gates, drafts, and idempotency
-├── models.py       # strict input/output contracts
-├── seed.py         # synthetic operational scenario
-├── store.py        # SQLite transactions, versions, receipts, and audit
-└── static/         # dependency-free operations dashboard
+├── action_store.py   # transactional approval, result, failure, and retry lifecycle
+├── api.py            # FastAPI routes, security headers, and demo controls
+├── classifier.py     # deterministic, model-backed, and failure-safe classification
+├── config.py         # environment-driven provider configuration
+├── engine.py         # intake policy, approval, dispatch, and retry coordination
+├── integrations.py   # dry-run and HMAC-signed model/action adapters
+├── models.py         # strict contracts and workflow states
+├── seed.py           # synthetic operational scenario
+├── store.py          # item, source-health, aggregate, and audit persistence
+├── wiring.py         # fail-loud runtime provider selection
+└── static/           # dependency-free operations dashboard
 ```
 
-For the reasoning behind those boundaries, see
+The reasoning behind the boundaries is in
 [Architecture](docs/architecture.md). The
-[production checklist](docs/production-checklist.md) is the honest gap between
-this reference build and a client deployment.
+[production checklist](docs/production-checklist.md) documents what remains
+before handling real customer data.
 
 ## Verification
 
 ```text
-41 tests passed
-97% statement coverage
+53 Python tests passed
+2 Node security regression tests passed
+93% Python statement coverage
 Ruff: all checks passed
+JavaScript syntax check: passed
 ```
 
-The suite covers duplicate delivery, schema failures, confidence gating, risk
-escalation, stale decisions, repeated approval, source recovery, API conflicts,
-and tenant reset. GitHub Actions repeats linting and tests on every push and pull
-request.
+The suite covers schema rejection, model-output validation, model failure
+escalation, metadata persistence, atomic duplicate delivery, aggregate metrics
+beyond display limits, risk gating, stale decisions, pending receipts, action
+failure and retry, signed webhook contracts, source recovery, tenant reset,
+security headers, and frontend rendering constraints.
 
-## Sensible next integrations
+GitHub Actions runs Python and JavaScript checks on every push and pull request.
+The development dependency floor uses pytest 9.0.3 or newer to avoid
+CVE-2025-71176 in Unix CI environments.
 
-- Gmail or Microsoft Graph ingestion with cursor checkpoints
-- Shopify, HubSpot, GoHighLevel, or a bespoke CRM behind typed adapters
-- Anthropic or OpenAI structured output behind `JsonModelClient`
-- PostgreSQL for concurrent deployments
-- OIDC authentication and tenant-aware permissions
-- OpenTelemetry traces and an error-reporting sink
-- n8n, Make, or Zapier as connector layers while this service owns decisions
+## Honest production boundary
 
-## Safety boundary
+This remains a portfolio reference, not a claim that a client deployment is
+already operating. It ships with synthetic records, no credentials, no
+authentication, and external actions disabled.
 
-This repository contains no credentials, customer records, hidden scraping
-logic, or live-send capability. It is not presented as a deployed client system.
-Before real use, follow [SECURITY.md](SECURITY.md) and the
+Before exposing it to real users:
+
+- replace SQLite with PostgreSQL and migrations;
+- run pending actions through a worker with bounded automatic retries;
+- add OIDC authentication and tenant-scoped authorization;
+- derive the audit actor from identity claims rather than request JSON;
+- put secrets in a managed secret service;
+- add OpenTelemetry traces, redaction, retention, and alerting;
+- complete a shadow period against client-owned test records.
+
+See [SECURITY.md](SECURITY.md) and the
 [production checklist](docs/production-checklist.md).
 
 ## License

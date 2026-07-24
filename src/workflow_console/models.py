@@ -36,12 +36,14 @@ class Priority(StrEnum):
 class ItemStatus(StrEnum):
     NEEDS_REVIEW = "needs_review"
     READY = "ready"
+    ACTION_PENDING = "action_pending"
     COMPLETED = "completed"
     REJECTED = "rejected"
     ACTION_FAILED = "action_failed"
 
 
 class ActionStatus(StrEnum):
+    PENDING = "pending"
     COMPLETED = "completed"
     FAILED = "failed"
 
@@ -81,6 +83,7 @@ class WorkItem(StrictModel):
     subject: str
     body: str
     customer_email: EmailStr | None
+    metadata: dict[str, Any]
     category: Category
     priority: Priority
     confidence: float
@@ -132,12 +135,18 @@ class ActorActionRequest(StrictModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class RetryActionRequest(StrictModel):
+    actor: str = Field(min_length=2, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+
+
 class DashboardMetrics(StrictModel):
     total_items: int
     needs_review: int
     completed: int
     high_priority: int
     duplicate_events: int
+    failed_actions: int
 
 
 class DashboardSnapshot(StrictModel):
@@ -146,4 +155,5 @@ class DashboardSnapshot(StrictModel):
     metrics: DashboardMetrics
     items: list[WorkItem]
     audit_events: list[AuditEvent]
+    action_receipts: list[ActionReceipt]
     source_health: list[SourceHealth]

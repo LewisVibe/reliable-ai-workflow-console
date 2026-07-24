@@ -357,6 +357,7 @@ tbody tr:hover, tbody tr.selected { background: #13223a; }
 }
 .status-needs_review { color: var(--amber); background: rgba(244, 180, 74, 0.09); }
 .status-ready { color: #93b5ff; background: rgba(93, 141, 255, 0.1); }
+.status-action_pending { color: #c6a7ff; background: rgba(159, 112, 255, 0.1); }
 .status-completed { color: var(--green); background: rgba(75, 210, 160, 0.09); }
 .status-rejected, .status-action_failed {
   color: var(--red);

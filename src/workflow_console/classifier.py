@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
+from pydantic import ValidationError
+
 from .models import Category, Classification, IntakeRequest, Priority
 
 
@@ -40,6 +42,28 @@ class ModelBackedClassifier:
             schema=Classification.model_json_schema(),
         )
         return Classification.model_validate(payload)
+
+
+class ReviewOnClassifierError:
+    """Convert provider or schema failures into an explicit human-review decision."""
+
+    def __init__(self, classifier: StructuredClassifier) -> None:
+        self.classifier = classifier
+
+    def classify(self, request: IntakeRequest) -> Classification:
+        try:
+            return self.classifier.classify(request)
+        except (RuntimeError, ValidationError):
+            return Classification(
+                category=Category.OTHER,
+                priority=Priority.HIGH,
+                confidence=0,
+                route_reason=(
+                    "The configured classifier failed or returned invalid structured "
+                    "output. No automated routing decision was trusted."
+                ),
+                risk_flags=["classifier_failure"],
+            )
 
 
 CATEGORY_SIGNALS: list[tuple[Category, tuple[str, ...]]] = [
