@@ -1,0 +1,14 @@
+services:
+  console:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      WORKFLOW_DB_PATH: /data/workflow-console.db
+    volumes:
+      - workflow-data:/data
+    restart: unless-stopped
+
+volumes:
+  workflow-data:
+

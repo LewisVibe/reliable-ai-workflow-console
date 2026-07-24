@@ -1,0 +1,12 @@
+{
+  "tenant_id": "northstar-field-services",
+  "source": "web_form",
+  "external_id": "form-example-1001",
+  "subject": "Please reschedule my appointment",
+  "body": "Could the technician visit on Friday afternoon instead?",
+  "customer_email": "customer@example.com",
+  "metadata": {
+    "form_id": "service-request"
+  },
+  "received_at": "2026-07-24T10:30:00+01:00"
+}

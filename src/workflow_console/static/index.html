@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Operations console for safe, reviewable AI-assisted workflows."
+    />
+    <title>RelayOps · Workflow Control Plane</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="/" aria-label="RelayOps home">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+          <span>Relay<span>Ops</span></span>
+        </a>
+
+        <nav aria-label="Primary">
+          <a class="nav-item active" href="#overview">
+            <span class="nav-icon">⌂</span> Overview
+          </a>
+          <a class="nav-item" href="#queue">
+            <span class="nav-icon">≡</span> Work queue
+            <span class="nav-count" id="review-nav-count">0</span>
+          </a>
+          <a class="nav-item" href="#sources">
+            <span class="nav-icon">⌁</span> Sources
+          </a>
+          <a class="nav-item" href="#audit">
+            <span class="nav-icon">◷</span> Audit trail
+          </a>
+        </nav>
+
+        <div class="sidebar-note">
+          <span class="pulse-dot"></span>
+          <div>
+            <strong>Demo environment</strong>
+            <p>External actions are disabled.</p>
+          </div>
+        </div>
+
+        <div class="profile-chip">
+          <span class="avatar">LM</span>
+          <span><strong>Lewis Mander</strong><small>Workflow operator</small></span>
+        </div>
+      </aside>
+
+      <main>
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">NORTHSTAR FIELD SERVICES</p>
+            <h1>Operations control plane</h1>
+          </div>
+          <div class="topbar-actions">
+            <button class="button ghost" id="reset-demo">Reset demo</button>
+            <button class="button primary" id="inject-request">
+              <span>＋</span> Inject sample request
+            </button>
+          </div>
+        </header>
+
+        <div class="content">
+          <section id="overview" class="metrics-grid" aria-label="Workflow metrics">
+            <article class="metric-card accent-blue">
+              <div class="metric-head"><span>Active work items</span><i>↗</i></div>
+              <strong id="metric-total">—</strong>
+              <p>Across all connected sources</p>
+            </article>
+            <article class="metric-card accent-amber">
+              <div class="metric-head"><span>Waiting for review</span><i>!</i></div>
+              <strong id="metric-review">—</strong>
+              <p>Nothing acts without approval</p>
+            </article>
+            <article class="metric-card accent-red">
+              <div class="metric-head"><span>High priority</span><i>↑</i></div>
+              <strong id="metric-high">—</strong>
+              <p>Urgent or risk-flagged</p>
+            </article>
+            <article class="metric-card accent-green">
+              <div class="metric-head"><span>Completed safely</span><i>✓</i></div>
+              <strong id="metric-completed">—</strong>
+              <p>With durable action receipts</p>
+            </article>
+          </section>
+
+          <section class="layout-grid">
+            <div class="panel queue-panel" id="queue">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">TRIAGE</p>
+                  <h2>Review queue</h2>
+                </div>
+                <div class="filter-group" role="group" aria-label="Queue filters">
+                  <button class="filter active" data-filter="all">All</button>
+                  <button class="filter" data-filter="needs_review">Needs review</button>
+                  <button class="filter" data-filter="high">High priority</button>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Request</th>
+                      <th>Route</th>
+                      <th>Priority</th>
+                      <th>Confidence</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="queue-body">
+                    <tr><td colspan="5" class="loading-row">Loading workflow state…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <aside class="panel detail-panel" id="detail-panel">
+              <div class="empty-state">
+                <span>↗</span>
+                <h3>Select a work item</h3>
+                <p>Review the classification, draft and audit context before acting.</p>
+              </div>
+            </aside>
+          </section>
+
+          <section class="bottom-grid">
+            <div class="panel" id="sources">
+              <div class="panel-header compact">
+                <div>
+                  <p class="eyebrow">CONNECTIONS</p>
+                  <h2>Source health</h2>
+                </div>
+                <span class="live-label"><span></span> Live</span>
+              </div>
+              <div id="source-list" class="source-list"></div>
+            </div>
+
+            <div class="panel" id="audit">
+              <div class="panel-header compact">
+                <div>
+                  <p class="eyebrow">TRACEABILITY</p>
+                  <h2>Latest activity</h2>
+                </div>
+                <span class="receipt-label" id="duplicate-count">0 replays ignored</span>
+              </div>
+              <ol id="audit-list" class="audit-list"></ol>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>
