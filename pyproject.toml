@@ -36,6 +36,7 @@ workflow_console = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-q --strict-markers"
 
 [tool.ruff]
