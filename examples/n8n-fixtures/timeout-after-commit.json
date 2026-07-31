@@ -1,0 +1,8 @@
+{
+  "tenant_id": "synthetic-tenant",
+  "external_id": "fault-timeout-after-commit",
+  "subject": "Synthetic timeout after commit",
+  "message": "RelayOps will commit this event before the fault proxy delays its headers.",
+  "email": "synthetic.timeout@example.com",
+  "received_at": "2026-07-30T12:02:00Z"
+}

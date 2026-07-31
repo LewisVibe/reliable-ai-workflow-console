@@ -1,0 +1,8 @@
+{
+  "tenant_id": "synthetic-tenant",
+  "external_id": "evt-concurrent-001",
+  "subject": "Synthetic concurrent duplicate delivery",
+  "message": "Every concurrent request carries this exact same synthetic event.",
+  "email": "synthetic.concurrent@example.com",
+  "received_at": "2026-07-30T12:06:00Z"
+}

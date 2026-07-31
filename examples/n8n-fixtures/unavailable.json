@@ -1,0 +1,8 @@
+{
+  "tenant_id": "synthetic-tenant",
+  "external_id": "fault-unavailable",
+  "subject": "Synthetic unavailable connection",
+  "message": "The fault proxy will close the first connection without a response.",
+  "email": "synthetic.unavailable@example.com",
+  "received_at": "2026-07-30T12:04:00Z"
+}

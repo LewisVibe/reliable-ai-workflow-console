@@ -23,6 +23,8 @@ deployment should settle the following items with the client before launch.
 
 - Replace SQLite with PostgreSQL for concurrent workers.
 - Use a queue with bounded retries, exponential backoff, and a dead-letter path.
+- Reconcile any intake with an uncertain response before permitting a retry.
+- Exercise concurrent duplicates and timeout-after-commit against staging.
 - Store connector cursors and prove that an empty result is genuinely empty.
 - Alert on stale runs, source failure streaks, queue age, and action errors.
 - Make each external action idempotent at both application and provider level.
@@ -41,6 +43,9 @@ deployment should settle the following items with the client before launch.
 
 - Provision infrastructure in the client's accounts.
 - Use separate development, staging, and production environments.
+- Pin and test the n8n and Node versions before promoting workflow exports.
+- Store n8n credentials in the deployment's managed credential or secret store.
+- Keep imported workflows inactive until credentials, URLs, and acceptance checks are reviewed.
 - Add migrations, deployment rollback, dependency scanning, and image signing.
 - Test each acceptance criterion with the client using controlled records.
 - Deliver a runbook for secrets, redeployment, failed runs, and provider outages.

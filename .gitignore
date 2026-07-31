@@ -12,6 +12,8 @@ htmlcov/
 *.db-wal
 .env
 .DS_Store
+.relayops-runtime/
+tools/n8n-runtime/node_modules/
 
 # Local Rubber Duck configuration contains an authentication token.
 .rubberduck/

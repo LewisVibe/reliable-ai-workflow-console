@@ -1,0 +1,10 @@
+{
+  "tenant_id": "synthetic-tenant",
+  "external_id": "evt-valid-001",
+  "subject": "Move Tuesday appointment",
+  "message": "Please move the synthetic appointment to Wednesday afternoon.",
+  "email": "synthetic.lead@example.com",
+  "received_at": "2026-07-30T12:00:00Z",
+  "campaign": "verification-demo",
+  "form_id": "synthetic-form-01"
+}

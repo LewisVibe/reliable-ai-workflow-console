@@ -1,5 +1,6 @@
 {
-  "name": "RelayOps - validated lead intake",
+  "id": "RlyOpsN8nRef2026",
+  "name": "RelayOps - reliable authenticated intake",
   "nodes": [
     {
       "parameters": {
@@ -8,75 +9,546 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "72d0f269-4bf6-4e62-bfa0-5a13281ad0e2",
-      "name": "Website lead webhook",
+      "id": "85c4574e-b581-4ca4-b8f9-a862346a545b",
+      "name": "Lead intake webhook",
       "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [-520, 0],
-      "webhookId": "relayops-lead"
+      "typeVersion": 2.1,
+      "position": [-920, -220],
+      "webhookId": "3a29bdc4-a8d3-47fd-854b-58d386d4a564"
     },
     {
       "parameters": {
-        "jsCode": "const input = $json.body ?? $json;\nreturn [{ json: {\n  tenant_id: input.tenant_id ?? 'northstar-field-services',\n  source: 'web_form',\n  external_id: String(input.id ?? input.submission_id),\n  subject: input.subject ?? 'New website enquiry',\n  body: input.message ?? input.body,\n  customer_email: input.email ?? null,\n  metadata: {\n    campaign: input.campaign ?? 'direct',\n    form_id: input.form_id ?? 'website-lead'\n  },\n  received_at: input.received_at ?? new Date().toISOString()\n} }];"
+        "jsCode": "const envelope = $json;\nconst headers = envelope.headers ?? {};\nconst expected = String($env.RELAYOPS_WEBHOOK_TOKEN ?? '');\nconst authorization = String(headers.authorization ?? headers.Authorization ?? '');\n\nfunction safeEqual(left, right) {\n  const a = String(left);\n  const b = String(right);\n  let mismatch = a.length ^ b.length;\n  const length = Math.max(a.length, b.length);\n  for (let index = 0; index < length; index += 1) {\n    mismatch |= (a.charCodeAt(index) || 0) ^ (b.charCodeAt(index) || 0);\n  }\n  return mismatch === 0;\n}\n\nfunction rejection(statusCode, code, message, fields = []) {\n  return [{ json: {\n    authenticated: statusCode !== 401 && statusCode !== 503,\n    valid: false,\n    statusCode,\n    response: { ok: false, outcome: 'rejected', code, message, fields },\n  } }];\n}\n\nif (expected.length < 16) {\n  return rejection(503, 'ingress_auth_not_configured', 'Webhook authentication is not configured.');\n}\nconst parts = authorization.trim().split(/\\s+/);\nconst presented = parts.length === 2 && parts[0].toLowerCase() === 'bearer' ? parts[1] : '';\nif (!safeEqual(presented, expected)) {\n  return rejection(401, 'invalid_authentication', 'A valid bearer token is required.');\n}\n\nconst input = envelope.body;\nif (!input || typeof input !== 'object' || Array.isArray(input)) {\n  return rejection(400, 'malformed_payload', 'The request body must be a JSON object.');\n}\n\nconst errors = [];\nfunction requiredString(value, field, minimum, maximum) {\n  if (typeof value !== 'string') {\n    errors.push(field);\n    return '';\n  }\n  const normalized = value.trim();\n  if (normalized.length < minimum || normalized.length > maximum) errors.push(field);\n  return normalized;\n}\n\nconst tenantId = requiredString(input.tenant_id, 'tenant_id', 3, 80);\nconst externalValue = input.external_id ?? input.id ?? input.submission_id;\nconst externalId = requiredString(externalValue, 'external_id', 2, 160);\nconst subject = requiredString(input.subject, 'subject', 2, 240);\nconst message = requiredString(input.message ?? input.body, 'body', 5, 10000);\nconst receivedAt = requiredString(input.received_at, 'received_at', 10, 64);\nif (receivedAt && (!/(?:Z|[+-]\\d{2}:\\d{2})$/i.test(receivedAt) || Number.isNaN(Date.parse(receivedAt)))) {\n  errors.push('received_at');\n}\n\nlet customerEmail = null;\nif (input.email !== undefined && input.email !== null && input.email !== '') {\n  if (typeof input.email !== 'string' || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.email.trim())) {\n    errors.push('email');\n  } else {\n    customerEmail = input.email.trim().toLowerCase();\n  }\n}\n\nconst metadata = {};\nfor (const field of ['campaign', 'form_id']) {\n  if (input[field] === undefined || input[field] === null || input[field] === '') continue;\n  if (typeof input[field] !== 'string' || input[field].trim().length > 160) {\n    errors.push(field);\n  } else {\n    metadata[field] = input[field].trim();\n  }\n}\n\nif (errors.length > 0) {\n  return rejection(400, 'invalid_payload', 'Required fields are missing or malformed.', [...new Set(errors)]);\n}\n\nconst relayopsPayload = {\n  tenant_id: tenantId,\n  source: 'web_form',\n  external_id: externalId,\n  subject,\n  body: message,\n  customer_email: customerEmail,\n  metadata,\n  received_at: new Date(receivedAt).toISOString(),\n};\nreturn [{ json: {\n  authenticated: true,\n  valid: true,\n  relayopsPayload,\n  identity: { tenant_id: tenantId, source: 'web_form', external_id: externalId },\n} }];"
       },
-      "id": "5848c15d-862f-4d76-b5ea-f2cff68a6f84",
-      "name": "Normalize lead",
+      "id": "982782d4-6e40-4c62-951f-3697a949359e",
+      "name": "Validate and normalize",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [-280, 0]
+      "position": [-700, -220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e1a4d661-455f-4487-b3ca-8e276e4eac66",
+              "leftValue": "={{ $json.authenticated }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "91dbe4b9-255f-45f6-bd1d-41fed076e1c8",
+      "name": "Caller authenticated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-470, -220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "81192106-065b-48dc-81df-cd5bd0642615",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "58d71f74-99a2-48fd-86d4-1545fc6b1e66",
+      "name": "Payload valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-240, -280]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "={{ $env.RELAYOPS_URL + '/api/intake' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.RELAYOPS_N8N_TOKEN }}"
+            }
+          ]
+        },
         "sendBody": true,
         "contentType": "raw",
         "rawContentType": "application/json",
-        "body": "={{ JSON.stringify($json) }}",
+        "body": "={{ JSON.stringify($json.relayopsPayload) }}",
         "options": {
-          "timeout": 10000
+          "timeout": 2500,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "autodetect"
+            }
+          }
         }
       },
-      "id": "f16812ba-1068-4bd9-a728-2932640be5e3",
+      "id": "819ab3c7-a9f8-4a47-b88f-b88b4d80e2d9",
       "name": "Send to RelayOps",
       "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [-20, 0]
+      "typeVersion": 4.4,
+      "position": [0, -280],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const identity = $('Validate and normalize').first().json.identity;\nconst statusCode = Number($json.statusCode ?? 0);\nfunction parseResponseBody(value) {\n  if (value && typeof value === 'object' && !Array.isArray(value)) return value;\n  if (typeof value !== 'string') return {};\n  try {\n    const parsed = JSON.parse(value);\n    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};\n  } catch {\n    return {};\n  }\n}\nconst downstream = parseResponseBody($json.body);\nconst reconciliation = { method: 'POST', path: '/webhook/relayops-lead/reconcile', identity };\nlet responseCode = 502;\nlet response = {\n  ok: false,\n  outcome: 'unknown',\n  code: 'unexpected_downstream_response',\n  message: 'RelayOps returned an unexpected response.',\n  reconcile_first: true,\n  safe_to_retry: false,\n  reconciliation,\n};\n\nif (statusCode === 201 || statusCode === 200) {\n  const created = downstream.created === true;\n  responseCode = created ? 201 : 200;\n  response = {\n    ok: true,\n    outcome: created ? 'created' : 'duplicate',\n    created,\n    item_id: downstream.item?.id ?? null,\n    item_status: downstream.item?.status ?? null,\n    reconciliation,\n  };\n} else if (statusCode === 422) {\n  const fields = Array.isArray(downstream.detail)\n    ? downstream.detail.map((entry) => entry?.loc?.at(-1)).filter(Boolean)\n    : [];\n  responseCode = 422;\n  response = {\n    ok: false,\n    outcome: 'rejected',\n    code: 'relayops_validation_rejected',\n    message: 'RelayOps rejected the normalized event.',\n    fields: [...new Set(fields)],\n    safe_to_retry: false,\n  };\n} else if (statusCode === 409) {\n  responseCode = 409;\n  response = {\n    ok: false,\n    outcome: 'conflict',\n    code: 'external_event_identity_conflict',\n    message: 'This external event identity was already used with different content.',\n    safe_to_retry: false,\n    reconciliation,\n  };\n} else if (statusCode === 401) {\n  responseCode = 502;\n  response = {\n    ok: false,\n    outcome: 'configuration_error',\n    code: 'relayops_authentication_failed',\n    message: 'The RelayOps service connection is not authenticated.',\n    safe_to_retry: false,\n  };\n} else if (statusCode === 429 || statusCode >= 500) {\n  responseCode = 503;\n  response = {\n    ok: false,\n    outcome: 'unknown',\n    code: 'relayops_temporarily_unavailable',\n    message: 'RelayOps is temporarily unavailable. Reconcile before retrying.',\n    reconcile_first: true,\n    safe_to_retry: false,\n    reconciliation,\n  };\n}\nreturn [{ json: { statusCode: responseCode, response } }];"
+      },
+      "id": "538bec54-e795-4ac1-8499-e6df07a3329b",
+      "name": "Map RelayOps response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [250, -360]
+    },
+    {
+      "parameters": {
+        "jsCode": "const identity = $('Validate and normalize').first().json.identity;\nconst serialized = JSON.stringify($json).toLowerCase();\nconst timedOut = serialized.includes('timeout') || serialized.includes('timed out') || serialized.includes('etimedout');\nconst statusCode = timedOut ? 504 : 503;\nconst response = {\n  ok: false,\n  outcome: 'unknown',\n  code: timedOut ? 'relayops_timeout' : 'relayops_unavailable',\n  message: timedOut\n    ? 'RelayOps did not answer before the timeout. Reconcile before retrying.'\n    : 'RelayOps could not be reached. Reconcile before retrying.',\n  reconcile_first: true,\n  safe_to_retry: false,\n  reconciliation: {\n    method: 'POST',\n    path: '/webhook/relayops-lead/reconcile',\n    identity,\n  },\n};\nreturn [{ json: { statusCode, response } }];"
+      },
+      "id": "1f5e948b-fc50-4408-8452-750fa99823c8",
+      "name": "Map transport failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [250, -200]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ $json }}",
+        "responseBody": "={{ $json.response }}",
         "options": {
-          "responseCode": 202
+          "responseCode": "={{ $json.statusCode }}"
         }
       },
-      "id": "57f44c49-f063-4350-b0e1-589f876ca2dc",
-      "name": "Acknowledge",
+      "id": "fa3eff9a-4ad0-4d8d-9ccd-4925b5ef832e",
+      "name": "Respond intake outcome",
       "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.4,
-      "position": [240, 0]
+      "typeVersion": 1.5,
+      "position": [520, -280]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "823a4699-9656-4f5b-837a-7d9712eae3c7",
+      "name": "Reject intake request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [0, -40]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "relayops-lead/reconcile",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "07993a9b-136c-451e-9d02-81239000d3d9",
+      "name": "Reconciliation webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-920, 360],
+      "webhookId": "14d5bca6-b8ad-4933-b70b-d85f2395f3e9"
+    },
+    {
+      "parameters": {
+        "jsCode": "const envelope = $json;\nconst headers = envelope.headers ?? {};\nconst expected = String($env.RELAYOPS_WEBHOOK_TOKEN ?? '');\nconst authorization = String(headers.authorization ?? headers.Authorization ?? '');\n\nfunction safeEqual(left, right) {\n  const a = String(left);\n  const b = String(right);\n  let mismatch = a.length ^ b.length;\n  const length = Math.max(a.length, b.length);\n  for (let index = 0; index < length; index += 1) {\n    mismatch |= (a.charCodeAt(index) || 0) ^ (b.charCodeAt(index) || 0);\n  }\n  return mismatch === 0;\n}\n\nfunction rejection(statusCode, code, message, fields = []) {\n  return [{ json: {\n    authenticated: statusCode !== 401 && statusCode !== 503,\n    valid: false,\n    statusCode,\n    response: { ok: false, outcome: 'rejected', code, message, fields },\n  } }];\n}\n\nif (expected.length < 16) {\n  return rejection(503, 'ingress_auth_not_configured', 'Webhook authentication is not configured.');\n}\nconst parts = authorization.trim().split(/\\s+/);\nconst presented = parts.length === 2 && parts[0].toLowerCase() === 'bearer' ? parts[1] : '';\nif (!safeEqual(presented, expected)) {\n  return rejection(401, 'invalid_authentication', 'A valid bearer token is required.');\n}\n\nconst requestBody = envelope.body;\nif (!requestBody || typeof requestBody !== 'object' || Array.isArray(requestBody)) {\n  return rejection(400, 'malformed_payload', 'The request body must be a JSON object.');\n}\nconst input = requestBody.identity && typeof requestBody.identity === 'object'\n  ? requestBody.identity\n  : requestBody;\nconst errors = [];\nfunction requiredString(value, field, minimum, maximum) {\n  if (typeof value !== 'string') {\n    errors.push(field);\n    return '';\n  }\n  const normalized = value.trim();\n  if (normalized.length < minimum || normalized.length > maximum) errors.push(field);\n  return normalized;\n}\nconst tenantId = requiredString(input.tenant_id, 'tenant_id', 3, 80);\nconst externalId = requiredString(input.external_id ?? input.id ?? input.submission_id, 'external_id', 2, 160);\nif (input.source !== undefined && input.source !== 'web_form') errors.push('source');\nif (errors.length > 0) {\n  return rejection(400, 'invalid_reconciliation_identity', 'A valid event identity is required.', [...new Set(errors)]);\n}\nreturn [{ json: {\n  authenticated: true,\n  valid: true,\n  identity: { tenant_id: tenantId, source: 'web_form', external_id: externalId },\n} }];"
+      },
+      "id": "a19d6c39-5e03-4806-b785-304910d7d1cc",
+      "name": "Validate reconciliation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-700, 360]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a0504437-cec7-4ea9-b365-1da740545633",
+              "leftValue": "={{ $json.authenticated }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "52e84839-38c9-43a0-98be-5bcb50fe14b9",
+      "name": "Reconcile caller authenticated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-470, 360]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "dd41eb14-a974-43f8-87d1-0642f9faf23b",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "71cb5d98-6af3-4366-9e79-4b68727559bd",
+      "name": "Reconciliation identity valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.RELAYOPS_URL + '/api/intake/reconcile' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.RELAYOPS_N8N_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify($json.identity) }}",
+        "options": {
+          "timeout": 2500,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "autodetect"
+            }
+          }
+        }
+      },
+      "id": "645375c4-884b-4f86-a29e-8a28394f81ca",
+      "name": "Query RelayOps event",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [0, 300],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const identity = $('Validate reconciliation').first().json.identity;\nconst statusCode = Number($json.statusCode ?? 0);\nfunction parseResponseBody(value) {\n  if (value && typeof value === 'object' && !Array.isArray(value)) return value;\n  if (typeof value !== 'string') return {};\n  try {\n    const parsed = JSON.parse(value);\n    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};\n  } catch {\n    return {};\n  }\n}\nconst downstream = parseResponseBody($json.body);\nlet responseCode = 502;\nlet response = {\n  ok: false,\n  outcome: 'unknown',\n  code: 'unexpected_reconciliation_response',\n  message: 'RelayOps returned an unexpected reconciliation response.',\n  safe_to_retry: false,\n};\nif (statusCode === 200 && downstream.found === true) {\n  responseCode = 200;\n  response = {\n    ok: true,\n    outcome: 'resolved',\n    found: true,\n    item_id: downstream.item_id,\n    item_status: downstream.status,\n    safe_to_retry: false,\n  };\n} else if (statusCode === 404) {\n  responseCode = 404;\n  response = {\n    ok: true,\n    outcome: 'not_found',\n    found: false,\n    safe_to_retry: true,\n    identity,\n    message: 'RelayOps has no work item for this event. Retry only with the same identity.',\n  };\n} else if (statusCode === 401) {\n  responseCode = 502;\n  response = {\n    ok: false,\n    outcome: 'configuration_error',\n    code: 'relayops_authentication_failed',\n    message: 'The RelayOps service connection is not authenticated.',\n    safe_to_retry: false,\n  };\n} else if (statusCode === 422) {\n  responseCode = 422;\n  response = {\n    ok: false,\n    outcome: 'rejected',\n    code: 'relayops_identity_rejected',\n    message: 'RelayOps rejected the reconciliation identity.',\n    safe_to_retry: false,\n  };\n} else if (statusCode === 429 || statusCode >= 500) {\n  responseCode = 503;\n  response = {\n    ok: false,\n    outcome: 'unknown',\n    code: 'relayops_temporarily_unavailable',\n    message: 'RelayOps is temporarily unavailable. Do not resubmit yet.',\n    safe_to_retry: false,\n  };\n}\nreturn [{ json: { statusCode: responseCode, response } }];"
+      },
+      "id": "62834a18-fc6e-4e42-b49d-a3fbf558e582",
+      "name": "Map reconciliation response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [250, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const serialized = JSON.stringify($json).toLowerCase();\nconst timedOut = serialized.includes('timeout') || serialized.includes('timed out') || serialized.includes('etimedout');\nconst statusCode = timedOut ? 504 : 503;\nconst response = {\n  ok: false,\n  outcome: 'unknown',\n  code: timedOut ? 'reconciliation_timeout' : 'relayops_unavailable',\n  message: 'The event could not be reconciled. Do not resubmit until RelayOps is reachable.',\n  safe_to_retry: false,\n};\nreturn [{ json: { statusCode, response } }];"
+      },
+      "id": "e0974419-7f1f-4401-9022-3585d1f9a1f1",
+      "name": "Map reconciliation failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [250, 380]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "d4417138-4395-4615-823f-e712cb39f89f",
+      "name": "Respond reconciliation outcome",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      },
+      "id": "ced3fe42-0266-41dd-8cf5-1b6d05b7c58a",
+      "name": "Reject reconciliation request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [0, 540]
     }
   ],
   "pinData": {},
   "connections": {
-    "Website lead webhook": {
-      "main": [[{ "node": "Normalize lead", "type": "main", "index": 0 }]]
+    "Lead intake webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate and normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
-    "Normalize lead": {
-      "main": [[{ "node": "Send to RelayOps", "type": "main", "index": 0 }]]
+    "Validate and normalize": {
+      "main": [
+        [
+          {
+            "node": "Caller authenticated?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Caller authenticated?": {
+      "main": [
+        [
+          {
+            "node": "Payload valid?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject intake request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payload valid?": {
+      "main": [
+        [
+          {
+            "node": "Send to RelayOps",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject intake request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Send to RelayOps": {
-      "main": [[{ "node": "Acknowledge", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Map RelayOps response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Map transport failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map RelayOps response": {
+      "main": [
+        [
+          {
+            "node": "Respond intake outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map transport failure": {
+      "main": [
+        [
+          {
+            "node": "Respond intake outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconciliation webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate reconciliation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate reconciliation": {
+      "main": [
+        [
+          {
+            "node": "Reconcile caller authenticated?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile caller authenticated?": {
+      "main": [
+        [
+          {
+            "node": "Reconciliation identity valid?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject reconciliation request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconciliation identity valid?": {
+      "main": [
+        [
+          {
+            "node": "Query RelayOps event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject reconciliation request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query RelayOps event": {
+      "main": [
+        [
+          {
+            "node": "Map reconciliation response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Map reconciliation failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map reconciliation response": {
+      "main": [
+        [
+          {
+            "node": "Respond reconciliation outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map reconciliation failure": {
+      "main": [
+        [
+          {
+            "node": "Respond reconciliation outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
+  "triggerCount": 2,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "5dbaefdd-e7b8-4ad5-a87e-94d81d3770c9",
+  "versionId": "da9edff1-b172-492d-8443-4475ee3dff3a",
   "meta": {
-    "templateCredsSetupCompleted": false
+    "templateCredsSetupCompleted": false,
+    "relayopsReference": true
   },
   "tags": []
 }

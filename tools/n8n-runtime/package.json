@@ -1,0 +1,16 @@
+{
+  "name": "relayops-n8n-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned local n8n runtime for the RelayOps reliability demonstration.",
+  "engines": {
+    "node": ">=22.22.0 <25"
+  },
+  "scripts": {
+    "n8n": "n8n",
+    "version": "n8n --version"
+  },
+  "dependencies": {
+    "n8n": "2.32.6"
+  }
+}

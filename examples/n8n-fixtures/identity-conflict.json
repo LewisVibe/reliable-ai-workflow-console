@@ -1,0 +1,10 @@
+{
+  "tenant_id": "synthetic-tenant",
+  "external_id": "evt-valid-001",
+  "subject": "Changed synthetic content for an existing identity",
+  "message": "This payload must conflict instead of replacing the original work item.",
+  "email": "synthetic.lead@example.com",
+  "received_at": "2026-07-30T12:00:00Z",
+  "campaign": "verification-demo",
+  "form_id": "synthetic-form-01"
+}

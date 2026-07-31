@@ -10,6 +10,7 @@ class Settings:
     database_path: Path
     demo_tenant: str = "northstar-field-services"
     review_threshold: float = 0.78
+    n8n_intake_token: str | None = None
     classifier_provider: str = "rules"
     classifier_webhook_url: str | None = None
     classifier_webhook_secret: str | None = None
@@ -25,6 +26,7 @@ class Settings:
                 os.getenv("WORKFLOW_DB_PATH", "./workflow-console.db")
             ).resolve(),
             review_threshold=float(os.getenv("WORKFLOW_REVIEW_THRESHOLD", "0.78")),
+            n8n_intake_token=os.getenv("RELAYOPS_N8N_TOKEN"),
             classifier_provider=os.getenv("WORKFLOW_CLASSIFIER_PROVIDER", "rules"),
             classifier_webhook_url=os.getenv("WORKFLOW_CLASSIFIER_WEBHOOK_URL"),
             classifier_webhook_secret=os.getenv("WORKFLOW_CLASSIFIER_WEBHOOK_SECRET"),

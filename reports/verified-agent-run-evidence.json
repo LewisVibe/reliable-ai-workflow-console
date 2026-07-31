@@ -1,0 +1,249 @@
+{
+  "schema_version": 1,
+  "run_id": "20260731-0049-relayops-n8n-reliability",
+  "frozen_at": "2026-07-31T02:56:37+01:00",
+  "objective": "Upgrade the existing RelayOps n8n integration into a runnable, independently verified local reliability demonstration without creating another repository or claiming production n8n delivery.",
+  "brief_and_approved_sources": {
+    "original_brief": "User-provided verified-agent-run goal brief retained outside the public repository.",
+    "commercial_context": "The Akay n8n freelancer brief was used only to identify reliability concerns; no Akay implementation was created.",
+    "project_records": [
+      "Upwork - Agent Workspace",
+      "Profile and Portfolio",
+      "RelayOps n8n Reliability Demonstration run record"
+    ],
+    "official_n8n_sources": [
+      "https://github.com/n8n-io/n8n/releases/tag/n8n%402.32.6",
+      "https://github.com/n8n-io/n8n/releases/tag/n8n%402.33.2",
+      "https://github.com/n8n-io/n8n/blob/n8n%402.32.6/packages/cli/package.json#L58-L60",
+      "https://docs.n8n.io/deploy/host-n8n/install-options/install-with-npm",
+      "https://docs.n8n.io/deploy/host-n8n/configure-n8n/use-the-command-line",
+      "https://docs.n8n.io/deploy/host-n8n/configure-n8n/basic-configuration/use-environment-variables/security"
+    ]
+  },
+  "relayops_git": {
+    "branch": "agent/production-integration-foundation",
+    "head": "6f13c7a38c5dc5ac4a5b6c135860963313250c38",
+    "status_digest_sha256": "b0dc2d8418cbb83f5648996f883b09d4e531f0af13d153a4b35cd7c71d1da763",
+    "status_digest_encoding": "UTF-8, each porcelain-v1 status entry joined with LF and one final LF",
+    "status_entries": [
+      " M .env.example",
+      " M .github/workflows/tests.yml",
+      " M .gitignore",
+      " M README.md",
+      " M SECURITY.md",
+      " M docs/architecture.md",
+      " M docs/integration-contracts.md",
+      " M docs/production-checklist.md",
+      " M examples/n8n-relayops-intake.json",
+      " M src/workflow_console/api.py",
+      " M src/workflow_console/config.py",
+      " M src/workflow_console/engine.py",
+      " M src/workflow_console/errors.py",
+      " M src/workflow_console/models.py",
+      " M src/workflow_console/store.py",
+      " M tests/test_api.py",
+      " M tests/test_engine.py",
+      "?? docs/n8n-relayops-canvas.png",
+      "?? docs/n8n-relayops-execution.png",
+      "?? docs/n8n-relayops-reference.md",
+      "?? examples/n8n-fixtures/concurrent-delivery.json",
+      "?? examples/n8n-fixtures/identity-conflict.json",
+      "?? examples/n8n-fixtures/malformed-object.json",
+      "?? examples/n8n-fixtures/missing-fields.json",
+      "?? examples/n8n-fixtures/relayops-validation-rejected.json",
+      "?? examples/n8n-fixtures/service-auth-failure.json",
+      "?? examples/n8n-fixtures/temporary-failure.json",
+      "?? examples/n8n-fixtures/timeout-after-commit.json",
+      "?? examples/n8n-fixtures/unavailable.json",
+      "?? examples/n8n-fixtures/valid-intake.json",
+      "?? reports/n8n-relayops-e2e.json",
+      "?? reports/verified-agent-run-evidence.json",
+      "?? tests/n8n-workflow-smoke.mjs",
+      "?? tests/test_public_artifacts.py",
+      "?? tools/check_public_artifacts.py",
+      "?? tools/n8n-runtime/package-lock.json",
+      "?? tools/n8n-runtime/package.json",
+      "?? tools/verify_n8n_relayops.py"
+    ]
+  },
+  "portfolio_source_git": {
+    "scope": "Local LewisVibe source only; no version was saved or deployed.",
+    "branch": "main",
+    "head": "42cad6ac864a618695e335c54e2fada4377f4465",
+    "status_digest_sha256": "bc9b4b9fcea6e632ce4c54133130f800eb6943d0c6d47218192ee3c5d9edd9a7",
+    "status_entries": [
+      " M app/page.tsx",
+      " M tests/rendered-html.test.mjs"
+    ]
+  },
+  "protected_state_before_verifier": {
+    "human_notes": {
+      "file_count": 15,
+      "tree_digest_sha256": "fb722b97ee86c8940f20dc361df478e7a760e4fc957b130c4d58b01edcdab1ba"
+    },
+    "shared_memory": {
+      "file_count": 4,
+      "tree_digest_sha256": "8c35911e7fcc8b75a06bd72160fb989cc79dda9d2468ad288d3821e64efcf4ae"
+    },
+    "wedding_repositories": {
+      "state": "not accessed",
+      "manifest_limitation": "Their paths were deliberately not enumerated because they were outside the approved task context. Every repository and file command was scoped to RelayOps, local LewisVibe source, the approved Upwork machine notes, or temporary verification data."
+    }
+  },
+  "target_sha256": {
+    ".env.example": "de4dd46f0484ef7c0ec4b2ad17595ef55f43f01a89cfdcc2d0f41c489e50ec1c",
+    ".github/workflows/tests.yml": "a1c0cb3af8ee8ed01f92b315f93095b99369c51418a038e10a4629091278c99a",
+    ".gitignore": "17ab5a049fcfea7757777b194ba8b986aafa536d1ff08a11d47505b926e7018b",
+    "README.md": "1531e2abc0090ecd37b7171312782449d182f1bcb792b2bd69d33d0c7de55c2d",
+    "SECURITY.md": "51e6168c2c741ff3281e1c690e6a38d33d8db99925c3dd70baf6fd5c8e59ba5a",
+    "docs/architecture.md": "d41b34f73977ef368fed59c4096c465e94d9f4fed40a1ef7a95a2275311cbc19",
+    "docs/integration-contracts.md": "c75c5075dda1ad95977a919464b702bc9269c792a2ff4397ebeec775d87e587a",
+    "docs/production-checklist.md": "8b1ac916caa01736f253af10dc56c8bcb49ecce451671a970d9f59adbfab132c",
+    "examples/n8n-relayops-intake.json": "6b633c4b3b092bdf5b379034e36df4bf0ad8390846cd5d08f4af95ce3a8a5247",
+    "src/workflow_console/api.py": "4e516de89ceb9d8ada65f7fc8f746d4a841167a98ebac1af3955ae9df7987aeb",
+    "src/workflow_console/config.py": "cabde69ab74f8637188f15e567a99d7141e85171a035a6e65d17085e7ca5c6d0",
+    "src/workflow_console/engine.py": "51c0b9997ae56c54b32e2594c21f76f2cc1873812992964e0317b11cd98d63d2",
+    "src/workflow_console/errors.py": "d62f960870257bfd8c5377ea491e3722c8dcfb0f1f22765af192be924c57fe16",
+    "src/workflow_console/models.py": "7217947f3aee2c0c8f4d6643a815010f9295f59a928967dee7586e22dbebaf65",
+    "src/workflow_console/store.py": "95a467372170dc77c255d629b886940af3abc06ec6b5fe96a9c1a5769c282b12",
+    "tests/test_api.py": "c4d0900fdc4737329f3de1d4fe5eee9c5d3778908c4b385639819ecc3cad8662",
+    "tests/test_engine.py": "2e4ee32876bb7aa36f5c68ba46929cdd902c7bf366cc0dc96788420146b6e69a",
+    "docs/n8n-relayops-canvas.png": "97a5ec9b9c0bf52406666106baae95edaa14c839abdb37d1217914a8f9782b14",
+    "docs/n8n-relayops-execution.png": "c216d406b74f719e32cc9fe94bc9d0afeb4e915d2b1d81644ff8e789e7274972",
+    "docs/n8n-relayops-reference.md": "4b00d36522e9a9a2afd6e04799193426074b27cd2400add18347a51c8a4d4d53",
+    "examples/n8n-fixtures/concurrent-delivery.json": "6ea066f1ba1e6dd7150f21e1e586c65571ab0382e0660af87bcb69f5175ffdc4",
+    "examples/n8n-fixtures/identity-conflict.json": "2e62d9dfff08bc8c7bd81afcf7ccfb12e4c9406afdada3ce89d7c2db9b09b910",
+    "examples/n8n-fixtures/malformed-object.json": "68247ddeecf571e5ba206cc8a3c254ed3102cdbf8f0065842185dd8f51ee335c",
+    "examples/n8n-fixtures/missing-fields.json": "3fca92c24ba39de6d47ac6a4a439c8585719a50801b2bde5da26d3399b3654be",
+    "examples/n8n-fixtures/relayops-validation-rejected.json": "0865482864e6364b165a735364ada8e77c0cde4fc840576bed43eb7d09be0afc",
+    "examples/n8n-fixtures/service-auth-failure.json": "52bd59be6f4eb26a2fd17ee61a728556ebb85f6e4ea2c82f0e55c62d53d2fd21",
+    "examples/n8n-fixtures/temporary-failure.json": "7c713832801943b3c2ae8efb146d2a355bd3ee12ba0d2a8e54b19c13cf74784a",
+    "examples/n8n-fixtures/timeout-after-commit.json": "cafd23a4c02fcecebed03ba0eb233732017367727e52d6288d738ba98abd5599",
+    "examples/n8n-fixtures/unavailable.json": "8082994f759cf7b72c6807fc445f5ac63a767020eb49f1a77a86310a77d0b2fe",
+    "examples/n8n-fixtures/valid-intake.json": "ed5b5f7d9c36879eb055f361d29e1dec5441521eb0cfc1216b9bb04ed2d2cd43",
+    "reports/n8n-relayops-e2e.json": "288487839b2ca20b48f66996aa0a1b1ef869c218a5cbd5f094a247f629dabc38",
+    "tests/n8n-workflow-smoke.mjs": "d57a4ea2f57af80f040ae0a2706e17c94359589f886b6559381c53a76d70f293",
+    "tests/test_public_artifacts.py": "7804d2586c417806041504208b95a77b72fdee31e17866ced150218ce8526592",
+    "tools/check_public_artifacts.py": "bb0340d530350657887ffb01f607230b0d0934920b05dc8d2e67a1bd48b1f874",
+    "tools/n8n-runtime/package-lock.json": "3efc50b5e44c1ba6838236377f1167aa1cb646c379b23e2eaacba55fcbd043e9",
+    "tools/n8n-runtime/package.json": "986c429a9c4fd13f36b56c9c950099be30c167c229f0186044802a184dcadb48",
+    "tools/verify_n8n_relayops.py": "41d78af74aa6785e0ee2a58fbbc38761be13d8ebfdb0127e9c9c99da6b0c6bdc"
+  },
+  "portfolio_source_sha256": {
+    "app/page.tsx": "664aa9dbe907d969a0a2c05d217548d3febd852ac7cbcdaa3812b298054777ab",
+    "tests/rendered-html.test.mjs": "bb7ba6ce5d8ca6f5c1a96b8e6236ad8f5d535c7e2c9ff5d85afa38160972af96"
+  },
+  "verification_results": [
+    {
+      "check": "Pinned n8n runtime",
+      "command": "npm.cmd --prefix tools/n8n-runtime ls n8n --depth=0 && npm.cmd --prefix tools/n8n-runtime run version --silent",
+      "result": "n8n@2.32.6; CLI reported 2.32.6"
+    },
+    {
+      "check": "Disposable live n8n and RelayOps matrix",
+      "command": ".venv/Scripts/python.exe tools/verify_n8n_relayops.py",
+      "result": "14 passed, 0 failed, 0 infrastructure errors; all lifecycle and activation checks true; temporary workflow unpublished and profile deleted"
+    },
+    {
+      "check": "Python suite and coverage",
+      "command": ".venv/Scripts/python.exe -m pytest --cov=workflow_console --cov-report=term-missing --cov-fail-under=85 --basetemp=<writable-temp>/pytest-freeze",
+      "result": "63 passed; 93.64% statement coverage"
+    },
+    {
+      "check": "Python static analysis",
+      "command": ".venv/Scripts/ruff.exe check .",
+      "result": "All checks passed"
+    },
+    {
+      "check": "Public artifact and privacy scan",
+      "command": ".venv/Scripts/python.exe tools/check_public_artifacts.py",
+      "result": "Passed"
+    },
+    {
+      "check": "Frontend and workflow contracts",
+      "command": "node --check src/workflow_console/static/app.js && node --test tests/frontend-smoke.mjs tests/n8n-workflow-smoke.mjs",
+      "result": "JavaScript syntax passed; 8 tests passed"
+    },
+    {
+      "check": "RelayOps worktree whitespace",
+      "command": "git diff --check",
+      "result": "Passed"
+    },
+    {
+      "check": "Local LewisVibe source",
+      "command": "npx.cmd vinext build && node --test tests/rendered-html.test.mjs",
+      "result": "Build passed; 2 rendered-copy tests passed; no deployment performed"
+    },
+    {
+      "check": "Runtime cleanup",
+      "command": "Exact-process and disposable-directory inspection after the live matrix",
+      "result": "0 matching child processes; 0 entries in the disposable runtime root"
+    },
+    {
+      "check": "Visual evidence",
+      "command": "Manual inspection of the two captured PNG files",
+      "result": "Actual local n8n canvas and successful fictional execution are readable and contain no credentials or personal data"
+    }
+  ],
+  "success_criteria_evidence": {
+    "1": "Official stable and pre-release links plus docs/n8n-relayops-reference.md record n8n 2.32.6.",
+    "2": "tools/n8n-runtime/package.json and package-lock.json pin n8n 2.32.6; the installed CLI reported 2.32.6.",
+    "3": "The live harness imported examples/n8n-relayops-intake.json into a clean disposable profile.",
+    "4": "The current 18-node export uses supported node versions, triggerCount 2, stable ID, and HTTP response autodetection proven by live execution.",
+    "5": "Separate caller and service Bearer-token boundaries are runtime configured; the export contains no credential value.",
+    "6": "The intake Code node validates and normalizes required fields, timezone-aware timestamps, email, source, and allowed metadata before forwarding.",
+    "7": "Explicit Respond to Webhook branches cover success, validation, authentication, conflict, rejection, and unknown/unavailable outcomes.",
+    "8": "RelayOps code owns strict contracts, classification, review state, SHA-256 idempotency, durable items, audits, and receipts; docs/n8n-relayops-reference.md records the ownership split.",
+    "9": "The live duplicate and concurrent-delivery cases created one item; the sequential duplicate avoided a second classifier call.",
+    "10": "The live matrix covers RelayOps 422 rejection, timeout after commit, 503 temporary failure, and connection unavailability.",
+    "11": "The reconciliation webhook and RelayOps reconciliation API distinguish found, definite not-found, and still-unavailable outcomes before retry.",
+    "12": "The checked-in workflow, imported initial state, and final export are inactive; only a disposable copy was temporarily published.",
+    "13": "reports/n8n-relayops-e2e.json records all required normal, malformed, authentication, duplicate, reject, timeout, temporary-failure, reconciliation/retry, and concurrent cases.",
+    "14": "tools/check_public_artifacts.py passed against workflow, fixtures, report, docs, and screenshots; all data is synthetic.",
+    "15": "63 Python tests, 93.64% coverage, Ruff, JavaScript syntax, 8 Node tests, and whitespace checks passed.",
+    "16": "docs/n8n-relayops-canvas.png and docs/n8n-relayops-execution.png were captured from the disposable n8n runtime with fictional data.",
+    "17": "README.md and the integration, architecture, production, security, and n8n reference documents describe setup, execution, failure handling, and limitations.",
+    "18": "The local LewisVibe source and Profile and Portfolio machine note use concise, evidence-led wording and label the work a locally verified reference.",
+    "19": "Customer-visible portfolio wording was reviewed under the humanise-customer-copy skill and avoids invented client or production claims.",
+    "20": "This bundle freezes the builder evidence. Fresh independent verification is still required before completion."
+  },
+  "adversarial_scope": {
+    "covered": [
+      "missing and malformed payloads",
+      "invalid and missing caller authentication",
+      "short or wrong service credentials",
+      "unknown metadata removal",
+      "changed content under a stable identity",
+      "exact sequential replay without repeat classification",
+      "twelve-way backend and eight-way webhook concurrent duplicates",
+      "RelayOps validation rejection",
+      "timeout after commit",
+      "temporary 503 followed by reconciliation and controlled retry",
+      "connection unavailability",
+      "serialized public-output privacy scan"
+    ],
+    "omitted_with_reason": [
+      "Real email, CRM, Airtable, Resend, Gmail, or client records were excluded by scope and cannot affect the local transport/idempotency proof.",
+      "BaseException injection was omitted because the changed boundaries catch ordinary transport and validation exceptions only; process-level interruption is outside this synchronous local reference.",
+      "Production queue mode, multi-main n8n, managed credentials, reverse-proxy TLS, and multi-day observability require a production environment and are documented limitations."
+    ]
+  },
+  "deviations": [
+    "One hardened harness attempt was interrupted by the calling shell closing its output pipe after the first passing case. The same unchanged harness was rerun with stdout and stderr redirected to temporary files; it completed 14/14 and the temporary launcher logs were then deleted.",
+    "The clean npm install emitted upstream peer-dependency and deprecation warnings, but installed the exact lockfile and n8n 2.32.6 successfully.",
+    "No commit, push, publication, deployment, client contact, proposal submission, email, or external-system mutation was performed."
+  ],
+  "known_gaps_and_untested_areas": [
+    "Dashboard, review, and action routes do not yet have OIDC identity or tenant-scoped authorization.",
+    "SQLite is suitable for this local reference, not a multi-worker production deployment.",
+    "A managed production n8n installation should use its credential or secret-management facilities rather than Code-node environment access.",
+    "The live n8n matrix is local and synthetic; it is not proof of a client deployment, production scale, or prior production n8n delivery.",
+    "No real integrations, credentials, customer data, outbound action, Docker runtime, n8n cloud deployment, or multi-day sweep was tested.",
+    "The LewisVibe portfolio changes are local source only and have not been saved as a Sites version or deployed."
+  ],
+  "freeze_notes": {
+    "evidence_file_self_hash": "Intentionally excluded because a file cannot contain its own stable hash. The verifier must hash this file separately.",
+    "mutable_brain_run_record": "The Obsidian run-state note is mutable control-plane state and is intentionally outside the frozen deliverable set.",
+    "verifier_rules": "Review only. Recompute all listed hashes and Git identities before and after. Do not edit files, publish, deploy, commit, push, contact clients, or access external systems."
+  }
+}

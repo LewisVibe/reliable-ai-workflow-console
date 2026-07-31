@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import pytest
 
+from workflow_console.classifier import RuleClassifier
 from workflow_console.engine import WorkflowEngine
+from workflow_console.errors import IdempotencyConflict
 from workflow_console.integrations import ActionResult, IntegrationError
 from workflow_console.models import (
     ActorActionRequest,
+    Classification,
     IntakeRequest,
     ItemStatus,
     RetryActionRequest,
@@ -20,6 +24,16 @@ from workflow_console.store import (
     SQLiteStore,
     VersionConflict,
 )
+
+
+class CountingClassifier:
+    def __init__(self) -> None:
+        self.calls = 0
+        self.delegate = RuleClassifier()
+
+    def classify(self, request: IntakeRequest) -> Classification:
+        self.calls += 1
+        return self.delegate.classify(request)
 
 
 def test_ingest_creates_ready_item(
@@ -41,6 +55,59 @@ def test_replayed_event_is_ignored(
     assert second_created is False
     assert first.id == second.id
     assert engine.dashboard("test-tenant").metrics.duplicate_events == 1
+
+
+def test_sequential_replay_skips_classification_work(
+    store: SQLiteStore,
+    scheduling_request: IntakeRequest,
+) -> None:
+    classifier = CountingClassifier()
+    engine = WorkflowEngine(store, classifier=classifier)
+
+    first, first_created = engine.ingest(scheduling_request)
+    second, second_created = engine.ingest(scheduling_request)
+
+    assert first_created is True
+    assert second_created is False
+    assert second.id == first.id
+    assert classifier.calls == 1
+
+
+def test_reused_event_identity_with_changed_content_is_rejected(
+    engine: WorkflowEngine, scheduling_request: IntakeRequest
+) -> None:
+    engine.ingest(scheduling_request)
+    changed = scheduling_request.model_copy(
+        update={"body": "Please move this appointment to Monday morning instead."}
+    )
+
+    with pytest.raises(IdempotencyConflict, match="reused with different content"):
+        engine.ingest(changed)
+
+    snapshot = engine.dashboard("test-tenant")
+    assert snapshot.metrics.total_items == 1
+    assert snapshot.metrics.duplicate_events == 1
+    assert any(
+        event.event_type == "duplicate_payload_mismatch"
+        and event.details == {"changed_fields": ["body"]}
+        for event in snapshot.audit_events
+    )
+
+
+def test_concurrent_duplicate_delivery_creates_exactly_one_item(
+    engine: WorkflowEngine, scheduling_request: IntakeRequest
+) -> None:
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        results = list(
+            executor.map(lambda _: engine.ingest(scheduling_request), range(12))
+        )
+
+    items = [item for item, _ in results]
+    assert sum(created for _, created in results) == 1
+    assert {item.id for item in items} == {items[0].id}
+    snapshot = engine.dashboard("test-tenant")
+    assert snapshot.metrics.total_items == 1
+    assert snapshot.metrics.duplicate_events == 11
 
 
 def test_idempotency_key_changes_by_source(scheduling_request: IntakeRequest) -> None:

@@ -2,15 +2,21 @@
 
 ## Demo limitations
 
-RelayOps is a reference implementation. It has no authentication and must not be
-exposed to the public internet as-is. All included records are synthetic.
-Classification uses deterministic rules and approval creates a local
-`dry-run://` receipt unless an operator explicitly configures signed webhook
-providers through runtime environment variables.
+RelayOps is a reference implementation and must not be exposed to the public
+internet as-is. All included records are synthetic. Setting
+`RELAYOPS_N8N_TOKEN` adds service-to-service Bearer authentication to intake and
+reconciliation, but the dashboard, review, and action routes still have no
+end-user identity or tenant authorization. Classification uses deterministic
+rules and approval creates a local `dry-run://` receipt unless an operator
+explicitly configures signed webhook providers through runtime environment
+variables.
 
 ## Before handling real data
 
 - Put the service behind authenticated HTTPS.
+- Keep caller-facing and n8n-to-RelayOps tokens separate and rotate both.
+- Store n8n credentials in its managed credential or secret facility; do not
+  embed values in workflow exports.
 - Replace actor strings supplied by the browser with claims from the identity
   provider.
 - Store connector secrets in a managed secret service.
