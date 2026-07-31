@@ -1,0 +1,8 @@
+{
+  "tenant_id": "synthetic-tenant",
+  "external_id": "fault-service-auth",
+  "subject": "Synthetic service authentication failure",
+  "message": "The fault proxy will replace the service token for this request only.",
+  "email": "synthetic.auth@example.com",
+  "received_at": "2026-07-30T12:05:00Z"
+}

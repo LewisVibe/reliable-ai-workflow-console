@@ -66,6 +66,12 @@ class IntakeRequest(StrictModel):
         return value
 
 
+class IntakeIdentity(StrictModel):
+    tenant_id: str = Field(min_length=3, max_length=80, pattern=r"^[a-z0-9][a-z0-9-]+$")
+    source: Source
+    external_id: str = Field(min_length=2, max_length=160)
+
+
 class Classification(StrictModel):
     category: Category
     priority: Priority
@@ -157,3 +163,12 @@ class DashboardSnapshot(StrictModel):
     audit_events: list[AuditEvent]
     action_receipts: list[ActionReceipt]
     source_health: list[SourceHealth]
+
+
+class IntakeReconciliation(StrictModel):
+    found: bool
+    item_id: str
+    idempotency_key: str
+    status: ItemStatus
+    created_at: datetime
+    updated_at: datetime

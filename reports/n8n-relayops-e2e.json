@@ -1,0 +1,241 @@
+{
+  "cases": [
+    {
+      "created": true,
+      "duration_ms": 125,
+      "http_status": 201,
+      "item_id": "wi_a82b12dc9a3362e6f9",
+      "item_status": "ready",
+      "name": "valid intake",
+      "outcome": "created",
+      "passed": true
+    },
+    {
+      "duration_ms": 78,
+      "found": true,
+      "http_status": 200,
+      "item_id": "wi_a82b12dc9a3362e6f9",
+      "item_status": "ready",
+      "name": "successful reconciliation",
+      "outcome": "resolved",
+      "passed": true,
+      "safe_to_retry": false
+    },
+    {
+      "created": false,
+      "duration_ms": 62,
+      "http_status": 200,
+      "item_id": "wi_a82b12dc9a3362e6f9",
+      "item_status": "ready",
+      "name": "duplicate delivery",
+      "outcome": "duplicate",
+      "passed": true
+    },
+    {
+      "changed_payload": {
+        "code": "external_event_identity_conflict",
+        "http_status": 409,
+        "outcome": "conflict",
+        "safe_to_retry": false
+      },
+      "duration_ms": 219,
+      "name": "changed payload cannot reuse event identity",
+      "original_duplicate": {
+        "created": false,
+        "http_status": 200,
+        "item_id": "wi_a82b12dc9a3362e6f9",
+        "item_status": "ready",
+        "outcome": "duplicate"
+      },
+      "passed": true,
+      "reconciliation": {
+        "found": true,
+        "http_status": 200,
+        "item_id": "wi_a82b12dc9a3362e6f9",
+        "item_status": "ready",
+        "outcome": "resolved",
+        "safe_to_retry": false
+      }
+    },
+    {
+      "code": "invalid_payload",
+      "duration_ms": 62,
+      "fields": [
+        "subject",
+        "body",
+        "received_at"
+      ],
+      "http_status": 400,
+      "name": "missing fields rejected",
+      "outcome": "rejected",
+      "passed": true
+    },
+    {
+      "code": "malformed_payload",
+      "duration_ms": 32,
+      "fields": [],
+      "http_status": 400,
+      "name": "malformed object rejected",
+      "outcome": "rejected",
+      "passed": true
+    },
+    {
+      "code": "invalid_authentication",
+      "duration_ms": 31,
+      "fields": [],
+      "http_status": 401,
+      "name": "invalid caller authentication",
+      "outcome": "rejected",
+      "passed": true
+    },
+    {
+      "code": "invalid_authentication",
+      "duration_ms": 31,
+      "fields": [],
+      "http_status": 401,
+      "name": "missing caller authentication",
+      "outcome": "rejected",
+      "passed": true
+    },
+    {
+      "code": "relayops_authentication_failed",
+      "duration_ms": 47,
+      "http_status": 502,
+      "name": "RelayOps service authentication failure",
+      "outcome": "configuration_error",
+      "passed": true,
+      "safe_to_retry": false
+    },
+    {
+      "code": "relayops_validation_rejected",
+      "duration_ms": 62,
+      "fields": [
+        "tenant_id"
+      ],
+      "http_status": 422,
+      "name": "actual RelayOps validation rejection",
+      "outcome": "rejected",
+      "passed": true,
+      "safe_to_retry": false
+    },
+    {
+      "duration_ms": 2625,
+      "intake": {
+        "code": "relayops_timeout",
+        "http_status": 504,
+        "outcome": "unknown",
+        "reconcile_first": true,
+        "safe_to_retry": false
+      },
+      "name": "delayed headers after commit reconciled",
+      "passed": true,
+      "reconciliation": {
+        "found": true,
+        "http_status": 200,
+        "item_id": "wi_74af2551904bbd9942",
+        "item_status": "needs_review",
+        "outcome": "resolved",
+        "safe_to_retry": false
+      }
+    },
+    {
+      "duration_ms": 219,
+      "final_reconciliation": {
+        "found": true,
+        "http_status": 200,
+        "item_id": "wi_af3c07055398087773",
+        "item_status": "needs_review",
+        "outcome": "resolved",
+        "safe_to_retry": false
+      },
+      "first_attempt": {
+        "code": "relayops_temporarily_unavailable",
+        "http_status": 503,
+        "outcome": "unknown",
+        "reconcile_first": true,
+        "safe_to_retry": false
+      },
+      "name": "temporary 503 reconciled before safe retry",
+      "passed": true,
+      "reconciliation_miss": {
+        "found": false,
+        "http_status": 404,
+        "outcome": "not_found",
+        "safe_to_retry": true
+      },
+      "same_identity_retry": {
+        "created": true,
+        "http_status": 201,
+        "item_id": "wi_af3c07055398087773",
+        "item_status": "needs_review",
+        "outcome": "created"
+      }
+    },
+    {
+      "duration_ms": 125,
+      "intake": {
+        "code": "relayops_unavailable",
+        "http_status": 503,
+        "outcome": "unknown",
+        "reconcile_first": true,
+        "safe_to_retry": false
+      },
+      "name": "connection unavailable",
+      "passed": true,
+      "reconciliation": {
+        "found": false,
+        "http_status": 404,
+        "outcome": "not_found",
+        "safe_to_retry": true
+      }
+    },
+    {
+      "created_count": 1,
+      "duplicate_count": 7,
+      "duration_ms": 406,
+      "name": "concurrent same-event delivery",
+      "passed": true,
+      "reconciliation": {
+        "found": true,
+        "http_status": 200,
+        "item_id": "wi_250793a914de0bf05e",
+        "item_status": "needs_review",
+        "outcome": "resolved",
+        "safe_to_retry": false
+      },
+      "request_count": 8,
+      "unique_item_count": 1
+    }
+  ],
+  "command": ".venv/Scripts/python.exe tools/verify_n8n_relayops.py",
+  "generated_at": "2026-07-31T01:48:48.858852Z",
+  "harness": "tools/verify_n8n_relayops.py",
+  "infrastructure_errors": [],
+  "lifecycle": {
+    "both_webhooks_registered": true,
+    "checked_in_final_inactive": true,
+    "checked_in_initially_inactive": true,
+    "final_export_inactive": true,
+    "imported_inactive": true,
+    "imported_version_pinned": true,
+    "owner_mapping_present": true,
+    "published_version_matches": true,
+    "published_webhooks_present": true,
+    "temporarily_published": true
+  },
+  "n8n_version": "2.32.6",
+  "runtime": {
+    "credentials": "runtime-only synthetic values",
+    "data": "synthetic fixtures only",
+    "external_actions_enabled": false,
+    "profile": "disposable"
+  },
+  "schema_version": 1,
+  "summary": {
+    "failed": 0,
+    "infrastructure_errors": 0,
+    "passed": 14,
+    "success": true
+  },
+  "workflow_id": "RlyOpsN8nRef2026"
+}

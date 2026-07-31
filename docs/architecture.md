@@ -14,6 +14,11 @@ duplicate customer record or stop an unsafe draft should survive those changes.
 fields, malformed addresses, invalid tenant identifiers, and timestamps without
 a time zone before classification begins.
 
+When `RELAYOPS_N8N_TOKEN` is configured, the intake route requires a
+constant-time-checked Bearer token. The bundled n8n reference uses a separate
+caller-facing token at its webhook, then uses the RelayOps service token on the
+internal hop. Neither value is embedded in the export.
+
 The idempotency key is derived from:
 
 ```text
@@ -23,6 +28,15 @@ tenant_id | source | external_id
 The application checks the key and the database enforces it with a unique
 constraint. The second layer matters because two workers can receive the same
 event at nearly the same time.
+
+An exact replay returns the existing item. Reusing the identity with changed
+content produces a conflict and an audit event rather than quietly replacing
+the first record.
+
+If n8n loses the response after sending intake, it does not know whether the
+database committed. It queries a server-owned reconciliation route using the
+same stable identity. Only a definite not-found response makes a controlled
+retry safe.
 
 ### Classification
 
@@ -96,6 +110,11 @@ flowchart TB
       C["CRM / commerce"]
     end
 
+    subgraph Transport
+      M["n8n authenticated intake"]
+      N["n8n reconciliation lane"]
+    end
+
     subgraph Service
       D["FastAPI intake"]
       E["Classifier adapter"]
@@ -110,9 +129,12 @@ flowchart TB
       K["Secrets manager"]
     end
 
-    A --> D
-    B --> D
-    C --> D
+    A --> M
+    B --> M
+    C --> M
+    M --> D
+    M -. unknown outcome .-> N
+    N --> D
     D --> E --> F --> G --> H
     D <--> I
     G <--> I

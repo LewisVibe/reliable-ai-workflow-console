@@ -3,10 +3,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from workflow_console.api import create_app
 from workflow_console.integrations import ActionResult, IntegrationError
+
+TEST_N8N_TOKEN = "synthetic-n8n-token-32-characters"
 
 
 def intake_payload(external_id: str = "api-message-1") -> dict[str, object]:
@@ -57,10 +60,23 @@ def test_intake_creates_and_fetches_item(client: TestClient) -> None:
 
 
 def test_intake_replay_returns_existing_item(client: TestClient) -> None:
-    first = client.post("/api/intake", json=intake_payload()).json()
-    second = client.post("/api/intake", json=intake_payload()).json()
-    assert first["item"]["id"] == second["item"]["id"]
-    assert second["created"] is False
+    first_response = client.post("/api/intake", json=intake_payload())
+    second_response = client.post("/api/intake", json=intake_payload())
+    assert first_response.status_code == 201
+    assert second_response.status_code == 200
+    assert first_response.json()["item"]["id"] == second_response.json()["item"]["id"]
+    assert second_response.json()["created"] is False
+
+
+def test_reused_external_identity_with_changed_content_returns_conflict(
+    client: TestClient,
+) -> None:
+    client.post("/api/intake", json=intake_payload())
+    changed = intake_payload()
+    changed["body"] = "Please book the technician for Monday morning instead."
+    response = client.post("/api/intake", json=changed)
+    assert response.status_code == 409
+    assert "reused with different content" in response.json()["detail"]
 
 
 def test_invalid_intake_is_rejected(client: TestClient) -> None:
@@ -68,6 +84,127 @@ def test_invalid_intake_is_rejected(client: TestClient) -> None:
     payload["received_at"] = "2026-07-24T10:00:00"
     response = client.post("/api/intake", json=payload)
     assert response.status_code == 422
+
+
+def test_configured_n8n_token_protects_intake(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("RELAYOPS_N8N_TOKEN", TEST_N8N_TOKEN)
+    protected = TestClient(
+        create_app(database_path=tmp_path / "protected.db", seed=False)
+    )
+
+    missing = protected.post("/api/intake", json=intake_payload())
+    invalid = protected.post(
+        "/api/intake",
+        json=intake_payload(),
+        headers={"Authorization": "Bearer wrong-token"},
+    )
+    valid = protected.post(
+        "/api/intake",
+        json=intake_payload(),
+        headers={"Authorization": f"Bearer {TEST_N8N_TOKEN}"},
+    )
+
+    assert missing.status_code == 401
+    assert invalid.status_code == 401
+    assert invalid.headers["www-authenticate"] == "Bearer"
+    assert valid.status_code == 201
+    assert TEST_N8N_TOKEN not in valid.text
+    dashboard = protected.get(
+        "/api/dashboard",
+        params={"tenant_id": "api-tenant"},
+    )
+    assert TEST_N8N_TOKEN not in dashboard.text
+
+
+def test_short_n8n_token_fails_loudly(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("RELAYOPS_N8N_TOKEN", "too-short")
+    with pytest.raises(ValueError, match="at least 16 characters"):
+        create_app(database_path=tmp_path / "short-token.db", seed=False)
+
+
+def test_reconciliation_requires_configured_auth(client: TestClient) -> None:
+    response = client.post(
+        "/api/intake/reconcile",
+        json={
+            "tenant_id": "api-tenant",
+            "source": "email",
+            "external_id": "api-message-1",
+        },
+    )
+    assert response.status_code == 503
+
+
+def test_authenticated_reconciliation_returns_minimal_receipt(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("RELAYOPS_N8N_TOKEN", TEST_N8N_TOKEN)
+    protected = TestClient(
+        create_app(database_path=tmp_path / "reconcile.db", seed=False)
+    )
+    headers = {"Authorization": f"Bearer {TEST_N8N_TOKEN}"}
+    created = protected.post(
+        "/api/intake",
+        json=intake_payload(),
+        headers=headers,
+    )
+    assert created.status_code == 201
+
+    reconciled = protected.post(
+        "/api/intake/reconcile",
+        json={
+            "tenant_id": "api-tenant",
+            "source": "email",
+            "external_id": "api-message-1",
+        },
+        headers=headers,
+    )
+
+    assert reconciled.status_code == 200
+    receipt = reconciled.json()
+    assert receipt["found"] is True
+    assert receipt["item_id"] == created.json()["item"]["id"]
+    assert set(receipt) == {
+        "found",
+        "item_id",
+        "idempotency_key",
+        "status",
+        "created_at",
+        "updated_at",
+    }
+    assert "customer@example.com" not in reconciled.text
+    dashboard = protected.get(
+        "/api/dashboard",
+        params={"tenant_id": "api-tenant"},
+    ).json()
+    assert any(
+        event["event_type"] == "integration_reconciled"
+        for event in dashboard["audit_events"]
+    )
+
+
+def test_reconciliation_reports_unknown_event(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("RELAYOPS_N8N_TOKEN", TEST_N8N_TOKEN)
+    protected = TestClient(
+        create_app(database_path=tmp_path / "reconcile-miss.db", seed=False)
+    )
+    response = protected.post(
+        "/api/intake/reconcile",
+        json={
+            "tenant_id": "api-tenant",
+            "source": "email",
+            "external_id": "missing-event",
+        },
+        headers={"Authorization": f"Bearer {TEST_N8N_TOKEN}"},
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No work item exists for that external event"
 
 
 def test_dashboard_summarises_tenant(client: TestClient) -> None:

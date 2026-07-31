@@ -1,0 +1,8 @@
+{
+  "tenant_id": "Bad Tenant",
+  "external_id": "evt-backend-reject-001",
+  "subject": "Synthetic backend validation check",
+  "message": "This valid ingress event uses a tenant value RelayOps must reject.",
+  "email": "synthetic.reject@example.com",
+  "received_at": "2026-07-30T12:01:00Z"
+}

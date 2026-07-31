@@ -295,6 +295,16 @@ class SQLiteStore(SQLiteActionStoreMixin):
             raise ItemNotFound(item_id)
         return self._item_from_row(row)
 
+    def get_item_by_idempotency_key(self, idempotency_key: str) -> WorkItem:
+        with self.connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM work_items WHERE idempotency_key = ?",
+                (idempotency_key,),
+            ).fetchone()
+        if not row:
+            raise ItemNotFound(idempotency_key)
+        return self._item_from_row(row)
+
     def list_items(self, tenant_id: str, limit: int = 50) -> list[WorkItem]:
         with self.connection() as connection:
             rows = connection.execute(

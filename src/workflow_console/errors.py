@@ -6,6 +6,10 @@ class ItemNotFound(StoreError):
     pass
 
 
+class IdempotencyConflict(StoreError):
+    pass
+
+
 class VersionConflict(StoreError):
     pass
 

@@ -80,9 +80,22 @@ This is deliberately an at-least-once boundary. The stable
 `Idempotency-Key` header is what lets the receiving gateway prevent duplicate
 CRM writes if a request succeeds remotely but its response is interrupted.
 
-## n8n example
+## Authenticated n8n intake
 
 Import [`examples/n8n-relayops-intake.json`](../examples/n8n-relayops-intake.json)
-into n8n and define `RELAYOPS_URL`. The sample normalizes a website submission
-and posts it to the strict RelayOps intake contract. It contains no credentials
-and is inactive after import.
+into n8n and define `RELAYOPS_URL`, `RELAYOPS_WEBHOOK_TOKEN`, and
+`RELAYOPS_N8N_TOKEN` at runtime. Configure that same `RELAYOPS_N8N_TOKEN` on the
+RelayOps process.
+
+The workflow authenticates the incoming caller, validates and normalizes a
+small website-submission contract, and posts it to the strict RelayOps intake
+route. RelayOps remains responsible for the business rules, stable idempotency,
+classification, human-review boundary, and durable audit trail.
+
+A network timeout does not prove that intake failed. The workflow returns an
+explicit unknown outcome and supplies a separate reconciliation webhook. It
+allows a retry only after RelayOps returns a definite not-found result.
+
+The export contains no credential values and is inactive. The full payload
+shape, response matrix, pinned runtime, and local verification steps are in the
+[n8n reference guide](n8n-relayops-reference.md).

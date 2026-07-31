@@ -1,0 +1,8 @@
+{
+  "tenant_id": "synthetic-tenant",
+  "external_id": "fault-temporary-503",
+  "subject": "Synthetic temporary upstream failure",
+  "message": "The fault proxy will reject the first attempt before forwarding it.",
+  "email": "synthetic.retry@example.com",
+  "received_at": "2026-07-30T12:03:00Z"
+}

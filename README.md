@@ -3,7 +3,7 @@
 [![Tests](https://github.com/LewisVibe/reliable-ai-workflow-console/actions/workflows/tests.yml/badge.svg)](https://github.com/LewisVibe/reliable-ai-workflow-console/actions/workflows/tests.yml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.116%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Coverage](https://img.shields.io/badge/coverage-93%25-38b000)](#verification)
+[![Coverage](https://img.shields.io/badge/coverage-94%25-38b000)](#verification)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 RelayOps turns inbound email, form, CRM, and webhook events into structured,
@@ -38,13 +38,20 @@ Website style quiz or customer email
 
 The importable
 [`n8n-relayops-intake.json`](examples/n8n-relayops-intake.json) workflow
-demonstrates the first half of that path with no embedded credentials.
+demonstrates the first half of that path with no embedded credentials. It has
+been imported and exercised against a pinned local n8n 2.32.6 runtime, including
+invalid callers, malformed payloads, duplicate delivery, downstream rejection,
+timeouts, temporary failures, reconciliation, and concurrent duplicates.
 
 ## Reliability controls
 
 | Concern | Implementation |
 |---|---|
 | Duplicate inbound delivery | Stable SHA-256 key plus atomic `INSERT OR IGNORE` database enforcement |
+| Changed payload under the same identity | Explicit `409` conflict plus an audit event; the first accepted record is not overwritten |
+| Caller to n8n | Bearer token checked before normalization or downstream work |
+| n8n to RelayOps | Separate runtime-managed Bearer token; no credential values in the workflow export |
+| Interrupted intake response | `outcome: unknown`; reconcile by stable identity before deciding whether a retry is safe |
 | Invalid inbound data | Strict Pydantic contracts reject extra fields and malformed values |
 | Uncertain model output | Confidence threshold and explicit human-review queue |
 | Model outage or invalid JSON | High-priority `classifier_failure` item; no model result is trusted |
@@ -96,12 +103,21 @@ The SQLite database is created locally and ignored by Git. Set
 Copy `.env.example` and configure only the boundary you need. RelayOps fails at
 startup when a live provider is selected without its URL and secret.
 
+Setting `RELAYOPS_N8N_TOKEN` protects `POST /api/intake` and enables the
+service-owned reconciliation route. The n8n runtime uses the same token when it
+calls RelayOps, while `RELAYOPS_WEBHOOK_TOKEN` is a separate caller-facing
+token used only by the imported workflow. Values belong in runtime
+configuration, never in the exported JSON.
+
 The model gateway receives the required JSON Schema. Its result is validated
 again inside RelayOps. The action gateway receives preserved source metadata
 and must return a non-empty external reference.
 
 Full payloads, signature rules, and failure behavior are documented in
-[Integration contracts](docs/integration-contracts.md).
+[Integration contracts](docs/integration-contracts.md). The
+[n8n reference guide](docs/n8n-relayops-reference.md) covers the two webhook
+lanes, response meanings, local verification, and the safe reconciliation
+sequence.
 
 ## Action lifecycle
 
@@ -126,7 +142,8 @@ receipts without changing the API, policy, or integration contracts.
 
 | Method | Route | Purpose |
 |---|---|---|
-| `POST` | `/api/intake` | Validate, classify, preserve metadata, and deduplicate an event |
+| `POST` | `/api/intake` | Validate, classify, preserve metadata, and deduplicate an event; requires Bearer auth when `RELAYOPS_N8N_TOKEN` is set |
+| `POST` | `/api/intake/reconcile` | Look up a prior intake by stable identity without creating work; available only with configured Bearer auth |
 | `GET` | `/api/dashboard` | Return aggregate metrics, queue state, receipts, source health, and audit events |
 | `GET` | `/api/items/{id}` | Inspect a single work item |
 | `POST` | `/api/items/{id}/approve` | Queue and dispatch one version-safe approved action |
@@ -167,18 +184,22 @@ before handling real customer data.
 ## Verification
 
 ```text
-53 Python tests passed
-2 Node security regression tests passed
-93% Python statement coverage
+63 Python tests passed
+8 Node regression and workflow-contract tests passed
+94% Python statement coverage
 Ruff: all checks passed
 JavaScript syntax check: passed
+n8n 2.32.6 import, exact-version publish, 14/14 live cases, unpublish, and inactive re-export: passed
+Public-artifact privacy and claims scan: passed
 ```
 
 The suite covers schema rejection, model-output validation, model failure
-escalation, metadata persistence, atomic duplicate delivery, aggregate metrics
-beyond display limits, risk gating, stale decisions, pending receipts, action
-failure and retry, signed webhook contracts, source recovery, tenant reset,
-security headers, and frontend rendering constraints.
+escalation, metadata persistence, atomic duplicate delivery, concurrent
+duplicate delivery, changed-payload conflicts, authenticated intake and
+reconciliation, aggregate metrics beyond display limits, risk gating, stale
+decisions, pending receipts, action failure and retry, signed webhook
+contracts, source recovery, tenant reset, security headers, and frontend
+rendering constraints.
 
 GitHub Actions runs Python and JavaScript checks on every push and pull request.
 The development dependency floor uses pytest 9.0.3 or newer to avoid
@@ -186,9 +207,13 @@ CVE-2025-71176 in Unix CI environments.
 
 ## Honest production boundary
 
-This remains a portfolio reference, not a claim that a client deployment is
-already operating. It ships with synthetic records, no credentials, no
-authentication, and external actions disabled.
+This remains a locally verified portfolio reference, not a claim that a client
+deployment is already operating. It ships with synthetic records, no
+credentials, an inactive n8n export, and external actions disabled.
+
+The n8n-to-RelayOps intake boundary can require a service token. The dashboard,
+review, and action routes still have no end-user identity or tenant
+authorization, so the application must not be exposed publicly as-is.
 
 Before exposing it to real users:
 
